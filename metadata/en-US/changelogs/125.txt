@@ -1,0 +1,3 @@
+• Improved barcode refresh and portion guidance, saved-food editing, meal-time editing, and progress loading.
+• Added database search to recipe ingredients and corrected vitamin A in the Swiss food data.
+• Updated AI and speech model catalogs, the barcode reader, and scale sync support.

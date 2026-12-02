@@ -299,6 +299,7 @@ fun SavedFoodsScreen(container: AppContainer, onBack: () -> Unit) {
                 scope.launch {
                     repo.updateSavedTemplate(template, updated)
                     refreshTick++
+                    editingTemplate = null
                 }
             },
             onDismiss = { editingTemplate = null },
