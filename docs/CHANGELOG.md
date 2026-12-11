@@ -16,19 +16,11 @@ Style: entries follow the release-text style guide (maintainer-local, not publis
 
 ## [6.4.1] - 2026-12-11
 
-### Added
+### Upstream changes
 
-- **Each AI feature can use its own provider** (Android): food photos, food text, the AI Coach and goal recalculation can now each be pinned to a different AI profile, so a vision model can handle photos while a cheaper model handles Coach and goal recalculation. Features you leave unset keep using the active profile, so nothing changes until you set one. Follows Codeberg [#177](https://codeberg.org/fitguy/Chompass/pulls/177) by [@friskchen](https://codeberg.org/friskchen).
-
-### Fixed
-
-- **Sync no longer drops what you log while it runs** (Android): a meal, water, note, nicotine or caffeine entry, favorite or recipe logged during a WebDAV sync now survives the sync. Before, the sync wrote back the snapshot it started from and deleted anything added in between.
-- **Body-fat readings survive the trip from the web app to Android** (web app): the web app now exports body fat as the percentage Android expects, so a reading no longer disappears when you import the file.
-- **Delete all data clears everything** (web app): daily notes and scale-composition readings are now cleared too.
-- **The web app keeps the vision model you picked** (web app): a configured vision model no longer falls back to the text model after a reload.
-- **On-device photo analysis keeps working after the first photo** (Android): the second and later photos no longer stop with "not enough free memory" while the model is already loaded.
-- **On-device photo analysis stays offline** (Android): a photo analysed on the phone no longer looks its barcode up on Open Food Facts.
-- **Importing a diary or body-metrics file no longer stalls the screen** (Android): the file is read and parsed off the main thread.
+- Added separate AI profiles for food photo and text analysis, Coach, and goal recalculation.
+- Fixed data loss during WebDAV sync, body-fat imports, and clearing all web-app data.
+- Fixed web vision-model persistence, repeated and offline on-device photo analysis, and slow diary/body-metrics imports.
 
 ## [6.4.0] - 2026-12-11
 
