@@ -5,7 +5,12 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import app.chompass.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import app.chompass.data.KeyStore
@@ -16,8 +21,12 @@ import app.chompass.export.SyncMerge
 import app.chompass.models.BodyFatEntry
 import app.chompass.models.BodyMeasurement
 import app.chompass.models.BodyCompositionEntry
+import app.chompass.models.CaffeineEntry
+import app.chompass.models.DailyNote
 import app.chompass.models.FoodEntry
 import app.chompass.models.GoalJournal
+import app.chompass.models.NicotineEntry
+import app.chompass.models.WaterEntry
 import app.chompass.models.WeightEntry
 import java.time.Instant
 import java.time.LocalDate
@@ -30,13 +39,153 @@ import java.util.UUID
  */
 class SyncRepository(
     private val prefs: PreferencesStore,
-    private val keyStore: KeyStore,
+    private val keyStore: KeyStore? = null,
     private val webDav: WebDavClient = WebDavClient(),
     private val appContext: Context,
     /** Local photo bytes + hashing for the opt-in WebDAV photo phase (#122). */
     private val imageStore: app.chompass.services.FoodImageStore? = null,
+    /** Debounced revision flush scope; defaults to a standalone IO scope for tests. */
+    private val scope: kotlinx.coroutines.CoroutineScope =
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
+    /** Deferred KeyStore (cold-start: AppContainer passes { keyStore }). */
+    private val keyStoreProvider: (() -> KeyStore?)? = null,
 ) {
+    init {
+        require(keyStore != null || keyStoreProvider != null) {
+            "SyncRepository requires a KeyStore"
+        }
+    }
+
+    private val resolvedKeyStore: KeyStore
+        get() = checkNotNull(keyStoreProvider?.invoke() ?: keyStore) { "SyncRepository requires a KeyStore" }
+
+    // KeyStore init does file I/O and callers sit on main (lifecycleScope from
+    // onStart, settings UI), so resolving it must not happen there.
+    private suspend fun webDavPassword(): String =
+        withContext(Dispatchers.IO) { resolvedKeyStore.webDavPassword().orEmpty() }
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    // Sync revisions in memory, flushed to prefs in one debounced write.
+    // The old per-touch path decoded the whole map, re-encoded it, and
+    // rewrote the DataStore proto inside every save.
+    private val revisionsMutex = kotlinx.coroutines.sync.Mutex()
+    // Serializes prefs writes of the revision map only. Lock order is always
+    // this mutex before revisionsMutex, so a wipe overwrite cannot land
+    // before an in-flight flush write of the pre-wipe map.
+    private val revisionsWriteMutex = kotlinx.coroutines.sync.Mutex()
+    private var revisionsCache: MutableMap<String, SyncRevision>? = null
+    private var revisionsDirty = false
+    private var revisionsFlushJob: kotlinx.coroutines.Job? = null
+
+    private suspend fun revisionsLocked(): MutableMap<String, SyncRevision> {
+        revisionsCache?.let { return it }
+        val loaded = prefs.syncRevisions.first().toMutableMap()
+        revisionsCache = loaded
+        return loaded
+    }
+
+    /** Current revisions including unflushed touches (export path). */
+    companion object {
+        private const val REVISIONS_FLUSH_DEBOUNCE_MS = 250L
+    }
+    suspend fun currentRevisions(): Map<String, SyncRevision> =
+        revisionsMutex.withLock { HashMap(revisionsLocked()) }
+
+    /** Persist pending revision touches. No-op when nothing changed. */
+    suspend fun flushRevisions() {
+        revisionsWriteMutex.withLock {
+            val snapshot = revisionsMutex.withLock {
+                val cache = revisionsCache ?: return
+                if (!revisionsDirty) return
+                HashMap(cache)
+            }
+            // Cleared only after the write lands: a failed write keeps the
+            // dirty flag, so the next touch or flush retries it instead of
+            // silently losing the tombstones. A touch during the write
+            // changes the cache away from the snapshot and also stays dirty.
+            prefs.setSyncRevisions(snapshot)
+            revisionsMutex.withLock {
+                if (revisionsCache == snapshot) revisionsDirty = false
+            }
+        }
+    }
+
+    private fun scheduleRevisionsFlush() {
+        revisionsFlushJob?.cancel()
+        revisionsFlushJob = scope.launch {
+            kotlinx.coroutines.delay(REVISIONS_FLUSH_DEBOUNCE_MS)
+            // A failed flush keeps revisionsDirty set; the next touch
+            // schedules another attempt. Swallow here so the debounce job
+            // never surfaces as an uncaught exception.
+            runCatching { flushRevisions() }
+        }
+    }
+
+    /** Replace the whole revision map (sync apply / backfill) and persist now. */
+    private suspend fun replaceRevisions(revisions: Map<String, SyncRevision>) {
+        revisionsFlushJob?.cancel()
+        revisionsMutex.withLock {
+            revisionsCache = revisions.toMutableMap()
+            revisionsDirty = true
+        }
+        flushRevisions()
+    }
+
+    /**
+     * Install wipe tombstones as the revision map and persist them at once.
+     * Delete-all-data calls this after clearing prefs: the pending debounced
+     * flush is cancelled, the in-memory cache is reset to the tombstones, and
+     * the write goes through revisionsWriteMutex, so neither a queued flush
+     * nor a later touch can resurrect the wiped rows over the tombstones.
+     * Deletes skip the debounce on purpose. A process kill inside the 250 ms
+     * window would lose a live touch with nothing to backfill it, so a wipe
+     * must reach prefs before this returns.
+     */
+    suspend fun applyWipeTombstones(tombstones: Map<String, SyncRevision>) {
+        revisionsFlushJob?.cancel()
+        revisionsFlushJob = null
+        revisionsWriteMutex.withLock {
+            revisionsMutex.withLock {
+                revisionsCache = tombstones.toMutableMap()
+                revisionsDirty = true
+            }
+            prefs.setSyncRevisions(tombstones)
+            revisionsMutex.withLock {
+                if (revisionsCache == tombstones) revisionsDirty = false
+            }
+        }
+    }
+
+    private suspend fun recordRevision(id: UUID, kind: String, deleted: Boolean) {
+        if (!syncConfigured()) return
+        val now = Instant.now().toString()
+        revisionsMutex.withLock {
+            revisionsLocked()[id.toString()] = SyncRevision(
+                updatedAt = now,
+                deletedAt = if (deleted) now else null,
+                kind = kind,
+            )
+            revisionsDirty = true
+        }
+        if (deleted) {
+            // A tombstone reaches prefs at once, ahead of the debounce kept
+            // for live touches. A kill inside the 250 ms window loses it and
+            // nothing backfills a lost tombstone. The web twin (#216) flushes
+            // deletes immediately for the same reason.
+            try {
+                flushRevisions()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                scheduleRevisionsFlush()
+                throw e
+            } catch (e: Throwable) {
+                // The dirty flag stays set, so the debounced retry persists it.
+                scheduleRevisionsFlush()
+            }
+        } else {
+            scheduleRevisionsFlush()
+        }
+    }
 
     sealed class SyncResult {
         data class Success(val message: String) : SyncResult()
@@ -46,7 +195,7 @@ class SyncRepository(
     suspend fun exportDocumentJson(
         zone: ZoneId = ZoneId.systemDefault(),
         emitPhotos: Boolean = true,
-    ): String {
+    ): String = withContext(Dispatchers.IO) {
         // Photo refs only ever leave the device when the user opted in (#122);
         // when gated off they drop out of the doc and the version falls back to 1.3.
         val withPhotos = emitPhotos && prefs.webDavPhotosEnabled.first()
@@ -56,8 +205,8 @@ class SyncRepository(
         val favorites = prefs.favoriteFoodEntries.first().let { list ->
             if (withPhotos) list else list.map { it.copy(photoFilenames = emptyList()) }
         }
-        val revisions = prefs.syncRevisions.first()
-        return SyncDocument.buildJson(
+        val revisions = currentRevisions()
+        SyncDocument.buildJson(
             foodEntries = food,
             favorites = favorites,
             weights = prefs.weightEntries.first(),
@@ -77,11 +226,14 @@ class SyncRepository(
         )
     }
 
-    suspend fun importDocumentJson(jsonText: String, zone: ZoneId = ZoneId.systemDefault()): SyncResult {
+    suspend fun importDocumentJson(
+        jsonText: String,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): SyncResult = withContext(Dispatchers.IO) {
         val localJson = exportDocumentJson(zone)
         val remoteParsed = SyncDocument.parse(jsonText, zone)
         if (remoteParsed !is SyncDocument.ParseResult.Success) {
-            return SyncResult.Failed(
+            return@withContext SyncResult.Failed(
                 when (remoteParsed) {
                     is SyncDocument.ParseResult.Malformed -> remoteParsed.reason
                     else -> appContext.getString(R.string.sync_error_unsupported_file)
@@ -92,7 +244,7 @@ class SyncRepository(
         val localRaw = (localParsed as? SyncDocument.ParseResult.Success)?.parsed?.raw
             ?: remoteParsed.parsed.raw
         val merged = SyncDocument.mergeRawDocuments(localRaw, remoteParsed.parsed.raw)
-        return applyMergedDocument(
+        applyMergedDocument(
             json.encodeToString(JsonObject.serializer(), merged),
             zone,
             local = (localParsed as? SyncDocument.ParseResult.Success)?.parsed,
@@ -106,11 +258,13 @@ class SyncRepository(
     suspend fun maybeAutoSyncWebDav(zone: ZoneId = ZoneId.systemDefault()): SyncResult? {
         val url = normalizeWebDavUrl(prefs.webDavUrl.first())
         val user = prefs.webDavUsername.first().trim()
-        val password = keyStore.webDavPassword().orEmpty()
         val today = LocalDate.now(zone)
+        // Password is part of "configured", but reading it resolves the
+        // KeyStore. Gate on enabled plus URL/user and the once-a-day rule
+        // first, so a skipped open never pays for KeyStore init.
         if (!shouldAutoRunOnOpen(
                 enabled = prefs.webDavEnabled.first(),
-                configured = url.isNotEmpty() && user.isNotEmpty() && password.isNotEmpty(),
+                configured = url.isNotEmpty() && user.isNotEmpty(),
                 today = today,
                 lastRunAtIso = prefs.lastSyncAt.first(),
                 lastAutoRunDayIso = prefs.webDavAutoSyncDay.first(),
@@ -119,6 +273,7 @@ class SyncRepository(
         ) {
             return null
         }
+        if (webDavPassword().isEmpty()) return null
         prefs.setWebDavAutoSyncDay(today.toString())
         return syncNow(zone)
     }
@@ -170,33 +325,49 @@ class SyncRepository(
     ): SyncResult {
         val url = normalizeWebDavUrl(prefs.webDavUrl.first())
         val user = prefs.webDavUsername.first().trim()
-        val password = keyStore.webDavPassword().orEmpty()
+        val password = webDavPassword()
         if (url.isEmpty() || user.isEmpty() || password.isEmpty()) {
             return SyncResult.Failed(appContext.getString(R.string.sync_error_configure_webdav))
         }
         return try {
             backfillRevisionsIfNeeded()
             val remote = webDav.get(url, user, password)
-            val remoteParsed = if (remote.notFound || remote.body.isNullOrBlank()) {
-                null
-            } else {
-                SyncDocument.parse(remote.body, zone) as? SyncDocument.ParseResult.Success
-                    ?: return SyncResult.Failed(appContext.getString(R.string.sync_error_remote_invalid))
+            val remoteBody = remote.body
+            val remoteParsed = withContext(Dispatchers.IO) {
+                if (remote.notFound || remoteBody.isNullOrBlank()) {
+                    null
+                } else {
+                    SyncDocument.parse(remoteBody, zone) as? SyncDocument.ParseResult.Success
+                }
+            }
+            if (!remote.notFound && !remoteBody.isNullOrBlank() && remoteParsed == null) {
+                return SyncResult.Failed(appContext.getString(R.string.sync_error_remote_invalid))
             }
             val localJson = exportDocumentJson(zone)
-            val localParsed = SyncDocument.parse(localJson, zone) as? SyncDocument.ParseResult.Success
-            val mergedJson = if (remoteParsed == null) {
-                localJson
+            val localParsed = withContext(Dispatchers.IO) {
+                SyncDocument.parse(localJson, zone) as? SyncDocument.ParseResult.Success
+            }
+            val mergedRaw = if (remoteParsed == null) {
+                null
             } else {
                 if (localParsed == null) {
                     return SyncResult.Failed(appContext.getString(R.string.sync_error_build_local_doc))
                 }
-                json.encodeToString(
-                    JsonObject.serializer(),
-                    SyncDocument.mergeRawDocuments(localParsed.parsed.raw, remoteParsed.parsed.raw),
-                )
+                withContext(Dispatchers.IO) {
+                    SyncDocument.mergeRawDocuments(localParsed.parsed.raw, remoteParsed.parsed.raw)
+                }
             }
-            val apply = applyMergedDocument(mergedJson, zone, local = localParsed?.parsed)
+            val mergedJson = withContext(Dispatchers.IO) {
+                mergedRaw?.let { json.encodeToString(JsonObject.serializer(), it) } ?: localJson
+            }
+            // No-change sync: the merged document is exactly the local one,
+            // so applying it would only rewrite every dataset with itself.
+            // Skip the apply; the photo phase and PUT below still run.
+            val apply = if (mergedRaw != null && mergedRaw == localParsed?.parsed?.raw) {
+                SyncResult.Success(appContext.getString(R.string.sync_success_applied))
+            } else {
+                applyMergedDocument(mergedJson, zone, local = localParsed?.parsed)
+            }
             if (apply is SyncResult.Failed) return apply
 
             // --- Photo phase (#122), before the doc PUT: downloads fill local
@@ -213,29 +384,36 @@ class SyncRepository(
 
             // localRaw AFTER the photo phase so fresh refs + touched revisions ride the PUT.
             val localJsonForPut = exportDocumentJson(zone, emitPhotos = photosActive)
-            val localParsedForPut = SyncDocument.parse(localJsonForPut, zone) as? SyncDocument.ParseResult.Success
-                ?: return SyncResult.Failed(appContext.getString(R.string.sync_error_local_rebuild_failed))
-            val mergedForPut = if (remoteParsed == null) {
-                localJsonForPut
-            } else {
-                json.encodeToString(
-                    JsonObject.serializer(),
-                    SyncDocument.mergeRawDocuments(localParsedForPut.parsed.raw, remoteParsed.parsed.raw),
-                )
-            }
+            val mergedForPut = withContext(Dispatchers.IO) {
+                val localParsedForPut =
+                    SyncDocument.parse(localJsonForPut, zone) as? SyncDocument.ParseResult.Success
+                when {
+                    localParsedForPut == null -> null
+                    remoteParsed == null -> localJsonForPut
+                    else -> json.encodeToString(
+                        JsonObject.serializer(),
+                        SyncDocument.mergeRawDocuments(localParsedForPut.parsed.raw, remoteParsed.parsed.raw),
+                    )
+                }
+            } ?: return SyncResult.Failed(appContext.getString(R.string.sync_error_local_rebuild_failed))
 
             var etag = remote.etag
             var put = webDav.put(url, user, password, mergedForPut, webDavPutMode(remote.etag, remote.notFound))
             if (put.conflict) {
                 val again = webDav.get(url, user, password)
-                val localParsed = SyncDocument.parse(exportDocumentJson(zone, emitPhotos = photosActive), zone) as? SyncDocument.ParseResult.Success
-                    ?: return SyncResult.Failed(appContext.getString(R.string.sync_error_local_rebuild_failed))
-                val remoteParsed = SyncDocument.parse(again.body.orEmpty(), zone) as? SyncDocument.ParseResult.Success
-                    ?: return SyncResult.Failed(appContext.getString(R.string.sync_error_remote_invalid_conflict))
-                val retryJson = json.encodeToString(
-                    JsonObject.serializer(),
-                    SyncDocument.mergeRawDocuments(localParsed.parsed.raw, remoteParsed.parsed.raw),
-                )
+                val localJsonForRetry = exportDocumentJson(zone, emitPhotos = photosActive)
+                val localParsed = withContext(Dispatchers.IO) {
+                    SyncDocument.parse(localJsonForRetry, zone) as? SyncDocument.ParseResult.Success
+                } ?: return SyncResult.Failed(appContext.getString(R.string.sync_error_local_rebuild_failed))
+                val remoteParsed = withContext(Dispatchers.IO) {
+                    SyncDocument.parse(again.body.orEmpty(), zone) as? SyncDocument.ParseResult.Success
+                } ?: return SyncResult.Failed(appContext.getString(R.string.sync_error_remote_invalid_conflict))
+                val retryJson = withContext(Dispatchers.IO) {
+                    json.encodeToString(
+                        JsonObject.serializer(),
+                        SyncDocument.mergeRawDocuments(localParsed.parsed.raw, remoteParsed.parsed.raw),
+                    )
+                }
                 val retryApply = applyMergedDocument(retryJson, zone, local = localParsed.parsed)
                 if (retryApply is SyncResult.Failed) return retryApply
                 put = webDav.put(url, user, password, retryJson, webDavPutMode(again.etag, again.notFound))
@@ -392,34 +570,29 @@ class SyncRepository(
     }
 
     suspend fun touch(id: UUID, kind: String) {
-        if (!syncConfigured()) return
-        val now = Instant.now().toString()
-        val current = prefs.syncRevisions.first().toMutableMap()
-        current[id.toString()] = SyncRevision(updatedAt = now, deletedAt = null, kind = kind)
-        prefs.setSyncRevisions(current)
+        recordRevision(id, kind, deleted = false)
     }
 
     /**
      * Batched [touch] for bulk saves (progressive-meal Log meal / Copy From
-     * Day): one revisions-map write instead of one full-file DataStore edit
-     * per entry.
+     * Day): one in-memory map update for the whole batch (see the revision
+     * cache at the top of this class).
      */
     suspend fun touchMany(updates: List<Pair<UUID, String>>) {
         if (updates.isEmpty() || !syncConfigured()) return
         val now = Instant.now().toString()
-        val current = prefs.syncRevisions.first().toMutableMap()
-        updates.forEach { (id, kind) ->
-            current[id.toString()] = SyncRevision(updatedAt = now, deletedAt = null, kind = kind)
+        revisionsMutex.withLock {
+            val cache = revisionsLocked()
+            updates.forEach { (id, kind) ->
+                cache[id.toString()] = SyncRevision(updatedAt = now, deletedAt = null, kind = kind)
+            }
+            revisionsDirty = true
         }
-        prefs.setSyncRevisions(current)
+        scheduleRevisionsFlush()
     }
 
     suspend fun tombstone(id: UUID, kind: String) {
-        if (!syncConfigured()) return
-        val now = Instant.now().toString()
-        val current = prefs.syncRevisions.first().toMutableMap()
-        current[id.toString()] = SyncRevision(updatedAt = now, deletedAt = now, kind = kind)
-        prefs.setSyncRevisions(current)
+        recordRevision(id, kind, deleted = true)
     }
 
     /**
@@ -445,7 +618,7 @@ class SyncRepository(
      * timestamp fallbacks. Runs only at sync time, never on the save path.
      */
     private suspend fun backfillRevisionsIfNeeded() {
-        val revisions = prefs.syncRevisions.first().toMutableMap()
+        val revisions = currentRevisions().toMutableMap()
         var changed = false
         fun track(id: UUID, kind: String) {
             val key = id.toString()
@@ -465,7 +638,7 @@ class SyncRepository(
         prefs.nicotineEntries.first().forEach { track(it.id, "nicotine") }
         prefs.caffeineEntries.first().forEach { track(it.id, "caffeine") }
         prefs.recipes.first().forEach { track(it.id, "recipe") }
-        if (changed) prefs.setSyncRevisions(revisions)
+        if (changed) replaceRevisions(revisions)
     }
 
     /** Tombstones every live sync row so a later sync of the same file cannot restore a wipe. */
@@ -489,14 +662,14 @@ class SyncRepository(
         return wipeTombstones(rows, now.toString())
     }
 
-    private suspend fun applyMergedDocument(
+    internal suspend fun applyMergedDocument(
         jsonText: String,
         zone: ZoneId,
         local: SyncDocument.Parsed? = null,
-    ): SyncResult {
+    ): SyncResult = withContext(Dispatchers.IO) {
         val parsed = SyncDocument.parse(jsonText, zone)
         if (parsed !is SyncDocument.ParseResult.Success) {
-            return SyncResult.Failed(appContext.getString(R.string.sync_error_merged_invalid))
+            return@withContext SyncResult.Failed(appContext.getString(R.string.sync_error_merged_invalid))
         }
         val doc = parsed.parsed
         val revisionMap = mutableMapOf<String, SyncRevision>()
@@ -517,13 +690,19 @@ class SyncRepository(
             track(wire.id, wire.updatedAt, wire.deletedAt, "food")
             wire.entry?.let { reattachLocalFields(it, localFood) }
         }
-        prefs.replaceAllFoodEntries(liveFood)
+        applyMergedFoodBuckets(liveFood, local?.foodEntries?.map { it.id }.orEmpty())
 
         val liveFavorites = doc.favorites.mapNotNull { wire ->
             track(wire.id, wire.updatedAt, wire.deletedAt, "favorite")
             wire.entry?.let { reattachLocalFields(it, localFavorites) }
         }
-        prefs.setFavoritesAtomic(liveFavorites)
+        prefs.setFavoritesAtomic(
+            mergeBlobWithDropSet(
+                prefs.favoriteFoodEntries.first(),
+                local?.favorites?.map { it.id }.orEmpty(),
+                liveFavorites,
+            ) { it.id },
+        )
 
         val liveWeights = doc.weights.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "weight")
@@ -553,31 +732,37 @@ class SyncRepository(
             track(it.id, it.updatedAt, it.deletedAt, "water")
             it.entry
         }
-        prefs.setWaterEntries(liveWater)
+        applyMergedWaterBuckets(liveWater, local?.water?.map { it.id }.orEmpty())
 
         val liveNotes = doc.dailyNotes.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "daily_note")
             it.entry
         }
-        prefs.setNoteEntries(liveNotes)
+        applyMergedNoteBuckets(liveNotes, local?.dailyNotes?.map { it.id }.orEmpty())
 
         val liveNicotine = doc.nicotine.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "nicotine")
             it.entry
         }
-        prefs.setNicotineEntries(liveNicotine)
+        applyMergedNicotineBuckets(liveNicotine, local?.nicotine?.map { it.id }.orEmpty())
 
         val liveCaffeine = doc.caffeine.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "caffeine")
             it.entry
         }
-        prefs.setCaffeineEntries(liveCaffeine)
+        applyMergedCaffeineBuckets(liveCaffeine, local?.caffeine?.map { it.id }.orEmpty())
 
         val liveRecipes = doc.recipes.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "recipe")
             it.entry
         }
-        prefs.setRecipes(liveRecipes)
+        prefs.setRecipes(
+            mergeBlobWithDropSet(
+                prefs.recipes.first(),
+                local?.recipes?.map { it.id }.orEmpty(),
+                liveRecipes,
+            ) { it.id },
+        )
 
         // Goal journal (#60): per-day LWW by updatedAtMillis (GoalJournal.merge
         // against the local list — the wire merge already collapsed ids), then
@@ -593,8 +778,8 @@ class SyncRepository(
         )
         prefs.setGoalJournal(mergedJournal)
 
-        prefs.setSyncRevisions(revisionMap)
-        return SyncResult.Success(appContext.getString(R.string.sync_success_applied))
+        replaceRevisions(revisionMap)
+        SyncResult.Success(appContext.getString(R.string.sync_success_applied))
     }
 
     /**
@@ -645,6 +830,76 @@ class SyncRepository(
                 current, drop, idOf = { it.id }, monthOf = { it.date.monthBucket() },
             ),
         )
+    }
+
+    private suspend fun applyMergedFoodBuckets(live: List<FoodEntry>, localIds: Collection<String>) {
+        val drop = uuidDropSet(localIds, live.map { it.id.toString() })
+        val current = prefs.foodEntries.first()
+        prefs.applyFoodEntryBucketChanges(
+            upsertsByMonth = live.groupBy { it.timestamp.monthBucket() },
+            removalIdsByMonth = removalsByMonth(
+                current, drop, idOf = { it.id }, monthOf = { it.timestamp.monthBucket() },
+            ),
+        )
+    }
+
+    private suspend fun applyMergedWaterBuckets(live: List<WaterEntry>, localIds: Collection<String>) {
+        val drop = uuidDropSet(localIds, live.map { it.id.toString() })
+        val current = prefs.waterEntries.first()
+        prefs.applyWaterBucketChanges(
+            upsertsByMonth = live.groupBy { it.date.monthBucket() },
+            removalIdsByMonth = removalsByMonth(
+                current, drop, idOf = { it.id }, monthOf = { it.date.monthBucket() },
+            ),
+        )
+    }
+
+    private suspend fun applyMergedNoteBuckets(live: List<DailyNote>, localIds: Collection<String>) {
+        val drop = uuidDropSet(localIds, live.map { it.id.toString() })
+        val current = prefs.noteEntries.first()
+        prefs.applyNoteBucketChanges(
+            upsertsByMonth = live.groupBy { YearMonth.from(it.date) },
+            removalIdsByMonth = removalsByMonth(
+                current, drop, idOf = { it.id }, monthOf = { YearMonth.from(it.date) },
+            ),
+        )
+    }
+
+    private suspend fun applyMergedNicotineBuckets(live: List<NicotineEntry>, localIds: Collection<String>) {
+        val drop = uuidDropSet(localIds, live.map { it.id.toString() })
+        val current = prefs.nicotineEntries.first()
+        prefs.applyNicotineBucketChanges(
+            upsertsByMonth = live.groupBy { it.date.monthBucket() },
+            removalIdsByMonth = removalsByMonth(
+                current, drop, idOf = { it.id }, monthOf = { it.date.monthBucket() },
+            ),
+        )
+    }
+
+    private suspend fun applyMergedCaffeineBuckets(live: List<CaffeineEntry>, localIds: Collection<String>) {
+        val drop = uuidDropSet(localIds, live.map { it.id.toString() })
+        val current = prefs.caffeineEntries.first()
+        prefs.applyCaffeineBucketChanges(
+            upsertsByMonth = live.groupBy { it.date.monthBucket() },
+            removalIdsByMonth = removalsByMonth(
+                current, drop, idOf = { it.id }, monthOf = { it.date.monthBucket() },
+            ),
+        )
+    }
+
+    /**
+     * Single-blob stores (favorites, recipes) have no bucket API. Keep rows written
+     * after the local snapshot, then overlay the merged live rows (live wins on id).
+     */
+    private fun <T> mergeBlobWithDropSet(
+        current: List<T>,
+        localIds: Collection<String>,
+        live: List<T>,
+        idOf: (T) -> UUID,
+    ): List<T> {
+        val localIdSet = localIds.toSet()
+        val kept = current.filter { idOf(it).toString() !in localIdSet }
+        return (live + kept).distinctBy { idOf(it) }
     }
 }
 

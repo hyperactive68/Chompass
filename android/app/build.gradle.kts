@@ -1,3 +1,4 @@
+import java.time.Duration
 import java.util.Properties
 
 plugins {
@@ -70,10 +71,10 @@ android {
         applicationId = "app.chompass"
         minSdk = 26
         targetSdk = 36
-        versionCode = 125
-        versionName = "6.3.1-beta.1"
-
+        versionCode = 126
+        versionName = "6.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
         if (releaseAbi != null) {
             ndk {
                 abiFilters += releaseAbi
@@ -212,6 +213,11 @@ android {
 tasks.withType<Test>().configureEach {
     val parityDir = rootProject.projectDir.resolve("../testdata/parity").normalize()
     systemProperty("chompass.parity.dir", parityDir.absolutePath)
+    // One zone for every machine and runner; the PWA gate pins TZ=UTC as well.
+    jvmArgs("-Duser.timezone=UTC")
+    // A hung test fails the build instead of blocking it.
+    timeout.set(Duration.ofMinutes(20))
+    maxHeapSize = "2g"
 }
 
 dependencies {
@@ -258,8 +264,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)
-    // JVM DataStore tests use OkioStorage to avoid AndroidX FileStorage's
-    // Windows temporary-file rename behavior while exercising DataStore itself.
+    // JVM DataStore tests use OkioStorage for platform-independent storage.
     testImplementation(libs.androidx.datastore.core.okio.jvm)
     testImplementation(libs.robolectric)
     testImplementation("org.json:json:20240303")

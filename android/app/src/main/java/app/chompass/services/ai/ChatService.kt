@@ -1,9 +1,11 @@
 package app.chompass.services.ai
 
+import app.chompass.data.AiCallConfig
 import app.chompass.data.KeyStore
 import app.chompass.data.OpenRouterReasoningEffort
 import app.chompass.data.PreferencesStore
 import app.chompass.models.AIProvider
+import app.chompass.models.AiFeature
 import app.chompass.models.AiProfile
 import app.chompass.R
 import app.chompass.models.ActivityLevel
@@ -59,6 +61,8 @@ internal fun coachSelectedModel(coachModel: String?, primaryModel: String?): Str
 class ChatService(
     private val prefs: PreferencesStore,
     private val keyStore: KeyStore? = null,
+    /** Deferred KeyStore (cold-start: AppContainer passes { keyStore }). */
+    private val keyStoreProvider: (() -> KeyStore?)? = null,
     private val foodAnalysisService: FoodAnalysisService,
     private val okHttp: OkHttpClient = FoodAnalysisService.defaultClient,
     /** Test seam: supplies profile API keys without a real encrypted KeyStore
@@ -73,10 +77,12 @@ class ChatService(
     private val providerDirectory: () -> ProviderDirectory? = { null },
 ) {
     init {
-        require(keyStore != null || keyLookup != null) {
+        require(keyStore != null || keyStoreProvider != null || keyLookup != null) {
             "ChatService requires keyStore or keyLookup"
         }
     }
+
+    private val resolvedKeyStore: KeyStore? get() = keyStoreProvider?.invoke() ?: keyStore
     /** Result of a coach turn: the assistant's reply text, plus at most one pending
      *  write action the model proposed (via a `propose_log_*` tool) awaiting user
      *  confirmation — see [CoachProposal]. Nothing is persisted at this point. */
@@ -101,7 +107,7 @@ class ChatService(
     ): ChatResult {
         // One snapshot for the whole call (see [AiCallConfig]) — read BEFORE
         // the gate so even the enabled check shares the same consistent view.
-        val cfg = prefs.aiCallConfig()
+        val cfg = prefs.aiCallConfig(feature = AiFeature.COACH)
         // Codeberg #20 phase 2: the master AI-features switch gates the coach
         // BEFORE the system prompt (profile + diary) is even assembled.
         if (!cfg.aiFeaturesEnabled) throw AiError.Disabled
@@ -114,61 +120,81 @@ class ChatService(
             app.chompass.models.DayTypeActiveStats.compute(journal, merged, java.time.LocalDate.now())
         }
         val baseSystemPrompt = buildSystemPrompt(profile, weights, bodyFats, measurements, foods, heightMetric, weightMetric, fastingContext = buildFastingContext(), dayTypeActiveStats = dayTypeActiveStats)
-        val userContext = cfg.userContext
-        val systemPrompt = if (userContext.isNotBlank()) {
-            "$baseSystemPrompt\n\n## Fixed user instructions\n" +
-                "${InputSanitizer.USER_INSTRUCTIONS_OPEN}\n${InputSanitizer.delimiterSafe(userContext)}\n" +
-                "${InputSanitizer.USER_INSTRUCTIONS_CLOSE}\n" +
-                "Follow these instructions consistently for this user unless they conflict with the app rules, tool/schema requirements, safety, or confirmed data above."
-        } else {
-            baseSystemPrompt
+        fun systemPromptFor(c: AiCallConfig): String {
+            val userContext = c.userContext
+            return if (userContext.isNotBlank()) {
+                "$baseSystemPrompt\n\n## Fixed user instructions\n" +
+                    "${InputSanitizer.USER_INSTRUCTIONS_OPEN}\n${InputSanitizer.delimiterSafe(userContext)}\n" +
+                    "${InputSanitizer.USER_INSTRUCTIONS_CLOSE}\n" +
+                    "Follow these instructions consistently for this user unless they conflict with app rules, tool/schema requirements, safety, or confirmed data above."
+            } else {
+                baseSystemPrompt
+            }
         }
-        val tools = CoachTools(weights = weights, bodyFats = bodyFats, foods = foods, foodAnalysisService = foodAnalysisService)
 
-        val provider = cfg.provider
-        val model = resolveModelForRequest(
-            provider = provider,
-            selectedModel = coachSelectedModel(cfg.coachModel, cfg.selectedModel),
-            visionModel = cfg.visionModel,
-            hasImages = imageBytes != null,
-        )
-        val baseUrl = cfg.customBaseUrl?.takeIf { it.isNotEmpty() }?.let(AiHttp::normalizeCustomBaseUrl) ?: provider.baseUrl
-        val apiKey = keyLookup?.invoke(cfg.profile)
-            ?: AiHttp.sanitizeApiKey(keyStore!!.profileApiKey(cfg.profile.id))
+        suspend fun attempt(c: AiCallConfig): ChatResult {
+            val systemPrompt = systemPromptFor(c)
+            // Fresh tool state per attempt: a failed primary run must not leak a
+            // half-finished proposal into the fallback's result.
+            val tools = CoachTools(weights = weights, bodyFats = bodyFats, foods = foods, foodAnalysisService = foodAnalysisService)
 
-        // Coach tool-calling (Tier C) stays debug/experimental for on-device — see docs/ON_DEVICE_LLM.md.
-        if (provider.apiFormat == AIProvider.ApiFormat.ON_DEVICE) {
-            throw AiError.Api("Coach isn't available with the on-device provider yet. Switch to a cloud provider in Settings → AI Provider.", messageRes = R.string.ai_error_coach_on_device)
-        }
-        if (provider.requiresApiKey && apiKey.isNullOrEmpty()) throw AiError.NoApiKey
-        if (baseUrl.isEmpty()) throw AiError.InvalidUrl(baseUrl)
-        AiHttp.assertCleartextAllowed(baseUrl, cfg.allowInsecureHttp)
-        val maxTokens = cfg.maxResponseTokens
-        val geminiGoogleSearch = cfg.geminiGoogleSearch
-        val readTimeoutSeconds = cfg.aiReadTimeoutSeconds
-        val httpClient = AiHttp.clientForProvider(
-            okHttp,
-            provider,
-            readTimeoutSeconds,
-            bundledDirectory = providerDirectory().findEntry(baseUrl) != null,
-        )
-
-        val reply = when (provider.apiFormat) {
-            AIProvider.ApiFormat.GEMINI -> runGeminiToolLoop(httpClient, baseUrl, model, apiKey!!, systemPrompt, history, newUserMessage, tools, imageBytes, geminiGoogleSearch, maxTokens)
-            AIProvider.ApiFormat.ANTHROPIC -> runAnthropicToolLoop(httpClient, baseUrl, model, apiKey!!, systemPrompt, history, newUserMessage, tools, imageBytes, maxTokens)
-            AIProvider.ApiFormat.CHATGPT_RESPONSES -> runChatGptToolLoop(
-                httpClient, model, systemPrompt, history, newUserMessage, tools, imageBytes,
-                maxTokens, cfg.reasoningEffort,
+            val provider = c.provider
+            // Coach's own slot wins for text; an image still prefers the vision
+            // slot inside the helper (vision → coach → primary).
+            val model = resolveModelForRequest(
+                provider = provider,
+                selectedModel = coachSelectedModel(c.coachModel, c.selectedModel),
+                visionModel = c.visionModel,
+                hasImages = imageBytes != null,
             )
-            AIProvider.ApiFormat.OPENAI_COMPATIBLE -> runOpenAIToolLoop(httpClient, baseUrl, model, apiKey, systemPrompt, history, newUserMessage, provider, tools, imageBytes, maxTokens, cfg.reasoningEffort)
-            AIProvider.ApiFormat.ON_DEVICE -> error("unreachable — guarded above")
+            val baseUrl = c.customBaseUrl?.takeIf { it.isNotEmpty() }?.let(AiHttp::normalizeCustomBaseUrl) ?: provider.baseUrl
+            val apiKey = keyLookup?.invoke(c.profile)
+                ?: AiHttp.sanitizeApiKey(resolvedKeyStore!!.profileApiKey(c.profile.id))
+
+            // Coach tool-calling (Tier C) stays debug/experimental for on-device — see docs/ON_DEVICE_LLM.md.
+            if (provider.apiFormat == AIProvider.ApiFormat.ON_DEVICE) {
+                throw AiError.Api("Coach isn't available with the on-device provider yet. Switch to a cloud provider in Settings → AI Provider.", messageRes = R.string.ai_error_coach_on_device)
+            }
+            if (provider.requiresApiKey && apiKey.isNullOrEmpty()) throw AiError.NoApiKey
+            if (baseUrl.isEmpty()) throw AiError.InvalidUrl(baseUrl)
+            AiHttp.assertCleartextAllowed(baseUrl, c.allowInsecureHttp)
+            val maxTokens = c.maxResponseTokens
+            val geminiGoogleSearch = c.geminiGoogleSearch
+            val readTimeoutSeconds = c.aiReadTimeoutSeconds
+            val httpClient = AiHttp.clientForProvider(
+                okHttp,
+                provider,
+                readTimeoutSeconds,
+                bundledDirectory = providerDirectory().findEntry(baseUrl) != null,
+            )
+
+            val reply = when (provider.apiFormat) {
+                AIProvider.ApiFormat.GEMINI -> runGeminiToolLoop(httpClient, baseUrl, model, apiKey!!, systemPrompt, history, newUserMessage, tools, imageBytes, geminiGoogleSearch, maxTokens)
+                AIProvider.ApiFormat.ANTHROPIC -> runAnthropicToolLoop(httpClient, baseUrl, model, apiKey!!, systemPrompt, history, newUserMessage, tools, imageBytes, maxTokens)
+                AIProvider.ApiFormat.CHATGPT_RESPONSES -> runChatGptToolLoop(
+                    httpClient, model, systemPrompt, history, newUserMessage, tools, imageBytes,
+                    maxTokens, c.reasoningEffort,
+                )
+                AIProvider.ApiFormat.OPENAI_COMPATIBLE -> runOpenAIToolLoop(httpClient, baseUrl, model, apiKey, systemPrompt, history, newUserMessage, provider, tools, imageBytes, maxTokens, c.reasoningEffort)
+                AIProvider.ApiFormat.ON_DEVICE -> error("unreachable — guarded above")
+            }
+            return ChatResult(
+                reply = reply,
+                proposedFood = (tools.lastProposal as? CoachProposal.Food)?.entry,
+                proposedWeight = (tools.lastProposal as? CoachProposal.Weight)?.entry,
+                proposedWater = (tools.lastProposal as? CoachProposal.Water)?.entry,
+            )
         }
-        return ChatResult(
-            reply = reply,
-            proposedFood = (tools.lastProposal as? CoachProposal.Food)?.entry,
-            proposedWeight = (tools.lastProposal as? CoachProposal.Weight)?.entry,
-            proposedWater = (tools.lastProposal as? CoachProposal.Water)?.entry,
-        )
+
+        // Coach's own profile needs the global fallback when its provider is transiently down.
+        // Reusing the same snapshot keeps the primary and fallback settings consistent.
+        return try {
+            attempt(cfg)
+        } catch (primaryError: Throwable) {
+            if (!cfg.fallbackEnabled || !isFallbackEligible(primaryError)) throw primaryError
+            val fallback = cfg.fallbackProfile ?: throw primaryError
+            attempt(cfg.forProfile(fallback))
+        }
     }
 
     // MARK: - ChatGPT-plan Responses tool loop

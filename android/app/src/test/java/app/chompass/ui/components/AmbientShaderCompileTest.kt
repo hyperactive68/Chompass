@@ -19,7 +19,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [33], application = android.app.Application::class)
+@Config(sdk = [34], application = android.app.Application::class)
 @SuppressLint("UseSdkSuppress")
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class AmbientShaderCompileTest {

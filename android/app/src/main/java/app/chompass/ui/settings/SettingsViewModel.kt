@@ -8,6 +8,7 @@ import app.chompass.AppContainer
 import app.chompass.R
 import app.chompass.debug.DebugTrace
 import app.chompass.models.AIProvider
+import app.chompass.models.AiFeature
 import app.chompass.models.AiProfile
 import app.chompass.models.AutoBalanceMacro
 import app.chompass.models.BodyFatEntry
@@ -57,6 +58,7 @@ import app.chompass.services.ai.RecalcSheetSource
 import app.chompass.services.FastingAutoPlanner
 import app.chompass.services.FastingGoalPlanner
 import app.chompass.services.FastingReminderPlanner
+import app.chompass.services.SupplementReminderPlanner
 import app.chompass.services.LauncherShortcuts
 import app.chompass.services.PerfLog
 import app.chompass.data.SettingsPrefsHydration
@@ -114,6 +116,13 @@ data class SettingsUiState(
     /** Profile used when the active one fails; null = no fallback. */
     val fallbackProfileId: String? = null,
     val maxResponseTokens: Int = app.chompass.data.DEFAULT_MAX_RESPONSE_TOKENS,
+    /**
+     * Per-feature AI routing ([AiFeature] → profile id). A missing/null entry
+     * follows [activeProfile]; the routing sheet writes here.
+     */
+    val featureProfileIds: Map<AiFeature, String?> = emptyMap(),
+    /** Feature whose picker the routing sheet is currently editing (UI-only). */
+    val routingFeature: AiFeature = AiFeature.FOOD_PHOTO,
     val aiReadTimeoutSeconds: Int = app.chompass.data.DEFAULT_AI_READ_TIMEOUT_SECONDS,
     val servingUnitInferenceMode: ServingUnitInferenceMode = ServingUnitInferenceMode.Default,
     val servingUnitDisplayMode: ServingUnitDisplayMode = ServingUnitDisplayMode.Default,
@@ -160,6 +169,7 @@ data class SettingsUiState(
     /** Logged-entry count per kind id (preset delete confirms with N). */
     val caffeineKindUsage: Map<String, Int> = emptyMap(),
     val fastingEnabled: Boolean = false,
+    val supplementReminders: List<app.chompass.models.SupplementReminder> = emptyList(),
     val fastingGoalHours: Int = 16,
     val fastingEatHours: Int = 8,
     val fastingGoalNotificationEnabled: Boolean = true,
@@ -326,7 +336,22 @@ data class SettingsUiState(
 
     /** Profile configured as fallback; null = fallback disabled-by-absence. */
     val fallbackProfile: AiProfile? get() = profiles.firstOrNull { it.id.toString() == fallbackProfileId }
+
+    /** How many features are pinned to their own profile (0 = all follow the active one). */
+    val routedFeatureCount: Int get() = featureProfileIds.values.count { it != null }
+
+    /** Profile a feature will actually use: its slot when live, else the active profile. */
+    fun profileForFeature(feature: AiFeature): AiProfile? =
+        featureProfileIds[feature]?.let { id -> profiles.firstOrNull { it.id.toString() == id } } ?: activeProfile
 }
+
+/** One store snapshot for the profile + routing slice (see the collector below). */
+private data class AiRoutingSnapshot(
+    val profiles: List<AiProfile>,
+    val active: AiProfile?,
+    val fallbackId: String?,
+    val featureIds: Map<AiFeature, String?>,
+)
 
 /** One row of the Settings hub Suggestions card. */
 data class SettingsSuggestion(
@@ -410,6 +435,8 @@ internal fun commitSettingsHydrate(
         profiles = current.profiles.ifEmpty { incoming.profiles },
         activeProfile = current.activeProfile ?: incoming.activeProfile,
         fallbackProfileId = current.fallbackProfileId ?: incoming.fallbackProfileId,
+        featureProfileIds = current.featureProfileIds.ifEmpty { incoming.featureProfileIds },
+        profile = current.profile ?: incoming.profile,
         apiKeyMasked = current.apiKeyMasked.ifEmpty { incoming.apiKeyMasked },
         maxResponseTokens = current.maxResponseTokens,
         chatGptConnected = current.chatGptConnected,
@@ -479,6 +506,14 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
         }
 
         viewModelScope.launch {
+            // The diary import merges the meal catalog from the store; follow it
+            // so the meal-times sheet shows the imported labels without a restart.
+            container.prefs.mealCatalog.collect { catalog ->
+                _ui.value = _ui.value.copy(mealCatalog = catalog)
+            }
+        }
+
+        viewModelScope.launch {
             // The AI profile slice follows the store rather than the one-shot
             // hydration snapshot: profile operations run from this screen, and the
             // slow hydrate (Health Connect, KeyStore, weather) can otherwise land
@@ -489,8 +524,11 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
                 container.prefs.aiProfiles,
                 container.prefs.activeAiProfile,
                 container.prefs.fallbackAiProfileId,
-            ) { profiles, active, fallbackId -> Triple(profiles, active, fallbackId) }
-                .collect { (profiles, active, fallbackId) ->
+                container.prefs.featureAiProfileIds,
+            ) { profiles, active, fallbackId, featureIds ->
+                AiRoutingSnapshot(profiles, active, fallbackId, featureIds)
+            }
+                .collect { (profiles, active, fallbackId, featureIds) ->
                     val masked = runCatching {
                         maskKey(active?.let { container.keyStore.profileApiKey(it.id) })
                     }.getOrDefault("")
@@ -499,10 +537,24 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
                             profiles = profiles,
                             activeProfile = active,
                             fallbackProfileId = fallbackId,
+                            featureProfileIds = featureIds,
                             apiKeyMasked = masked,
                         )
                     }
                 }
+        }
+
+        viewModelScope.launch {
+            // The body profile slice follows the store for the same reason as the
+            // AI profile slice: the slow hydrate can fail or land late, and a null
+            // read used to leave Settings → Calories & macros empty for the life of
+            // the VM (Codeberg #203). A profile write from another surface lands
+            // here within a frame.
+            container.profileRepository.profile.collect { profile ->
+                _ui.update {
+                    it.copy(profile = profile, goalsNeedRecalc = needsRecalc(profile))
+                }
+            }
         }
 
         viewModelScope.launch {
@@ -581,7 +633,7 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
                 lastRecalcSignature = snap.lastRecalcGoalSignature ?: profile?.goalInputSignature
                 _ui.update {
                     it.copy(
-                        profile = profile,
+                        profile = profile ?: it.profile,
                         weightUnit = snap.weightUnit,
                         optionalNutrientGoals = snap.optionalNutrientGoals,
                         goalsNeedRecalc = needsRecalc(profile),
@@ -598,7 +650,9 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
                 val hc = PerfLog.measure("settingsInit", "healthConnect", block = {
                     runCatching { reconcileHealthConnectState() }.getOrDefault(false)
                 })
-                val profile = PerfLog.measure("settingsInit", "profile", block = { container.profileRepository.current() })
+                val profile = PerfLog.measure("settingsInit", "profile", block = {
+                    runCatching { container.profileRepository.current() }.getOrNull()
+                })
                 val energyGoals = snap.healthEnergyGoalsEnabled && hc
                 var backgroundSync = snap.healthBackgroundSyncEnabled && hc
                 if (backgroundSync &&
@@ -673,6 +727,7 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
                     caffeineQuickKinds = snap.caffeineQuickKinds,
                     caffeinePresets = snap.caffeinePresets,
                     fastingEnabled = snap.fastingEnabled,
+                    supplementReminders = snap.supplementReminders,
                     fastingGoalHours = snap.fastingGoalHours,
                     fastingEatHours = snap.fastingEatHours,
                     fastingGoalNotificationEnabled = snap.fastingGoalNotificationEnabled,
@@ -1148,6 +1203,19 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Pins [feature] to [id]'s profile; null puts the feature back on the active profile. */
+    fun setFeatureProfile(feature: AiFeature, id: String?) {
+        viewModelScope.launch {
+            container.prefs.setFeatureAiProfileId(feature, id)
+            _ui.value = _ui.value.copy(featureProfileIds = _ui.value.featureProfileIds + (feature to id))
+        }
+    }
+
+    /** UI-only: which feature the routing picker is editing. */
+    fun setRoutingFeature(feature: AiFeature) {
+        _ui.value = _ui.value.copy(routingFeature = feature)
+    }
+
     fun setAppearanceMode(mode: String) = updateUiPref(
         { container.prefs.setAppearanceMode(mode) },
         { copy(appearanceMode = mode) },
@@ -1391,6 +1459,12 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
             if (_ui.value.fallbackProfileId == id.toString()) {
                 container.prefs.setFallbackAiProfileId(null)
             }
+            // A deleted profile must not stay pinned to a feature: the resolver would
+            // silently fall back anyway, but the sheet would show a dangling name.
+            _ui.value.featureProfileIds
+                .filterValues { it == id.toString() }
+                .keys
+                .forEach { feature -> container.prefs.setFeatureAiProfileId(feature, null) }
             val remaining = container.prefs.aiProfiles.first()
             if (remaining.isNotEmpty()) {
                 container.prefs.setActiveAiProfileId(remaining.first().id.toString())
@@ -1956,6 +2030,7 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
                     container.notifications.cancelWeightReminder()
                     container.notifications.cancelBodyFatReminder()
                     container.notifications.cancelWaterReminder()
+                    container.notifications.cancelSupplementReminder()
                     return@withContext
                 }
 
@@ -2013,6 +2088,7 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
                 // Water uses the adaptive chain (interval from goal ÷ cup ÷ awake window,
                 // recomputed after every entry, issue #3). rearm cancels when off.
                 WaterReminderPlanner.rearm(container)
+                SupplementReminderPlanner.rearm(container)
             } catch (t: Throwable) {
                 android.util.Log.w("Chompass", "notification rearm failed", t)
             }
@@ -2107,6 +2183,14 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Whole-list supplement edits; [SupplementReminderPlanner.rearm] arms or cancels the chain. */
+    fun setSupplementReminders(reminders: List<app.chompass.models.SupplementReminder>) = updateUiPref(
+        {
+            container.prefs.setSupplementReminders(reminders)
+            SupplementReminderPlanner.rearm(container)
+        },
+        { copy(supplementReminders = reminders) },
+    )
     fun setFastingEnabled(v: Boolean) = updateUiPref(
         {
             container.prefs.setFastingEnabled(v)
@@ -2678,7 +2762,10 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
             container.prefs.clearAll()
             container.keyStore.clearAll()
             container.imageStore.clearAll()
-            if (tombs.isNotEmpty()) container.prefs.setSyncRevisions(tombs)
+            // The repository owns the revision map: routing the tombstones
+            // through it resets the cache and cancels any pending flush, so
+            // a debounced write cannot restore the wiped rows afterwards.
+            container.syncRepository.applyWipeTombstones(tombs)
             onComplete()
         }
     }
@@ -2868,7 +2955,12 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
 
     fun updateProfile(update: (app.chompass.models.UserProfile) -> app.chompass.models.UserProfile) {
         viewModelScope.launch {
-            val current = container.profileRepository.current() ?: return@launch
+            val current = container.profileRepository.current()
+            if (current == null) {
+                // Release-visible trace (Codeberg #203): the edit is dropped here.
+                android.util.Log.w("Chompass", "op=settings phase=profileEditDropped source=updateProfile")
+                return@launch
+            }
             val next = update(current)
             container.profileRepository.save(next)
             applyProfile(next)
@@ -2916,7 +3008,11 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
      *  absorb the change (both locked). */
     fun editMacroGoal(macro: AutoBalanceMacro, newGrams: Int, onBlocked: () -> Unit) {
         viewModelScope.launch {
-            val current = container.profileRepository.current() ?: return@launch
+            val current = container.profileRepository.current()
+            if (current == null) {
+                android.util.Log.w("Chompass", "op=settings phase=profileEditDropped source=editMacroGoal")
+                return@launch
+            }
             val rebalanced = current.applyMacroEdit(macro, newGrams)
             if (rebalanced == null) {
                 onBlocked()

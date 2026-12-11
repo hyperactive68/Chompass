@@ -3,6 +3,7 @@ package app.chompass.services.ondevice
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import app.chompass.data.FreshDataStoreRule
 import app.chompass.data.PreferencesStore
 import app.chompass.models.AIProvider
 import app.chompass.services.ai.AiError
@@ -14,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,8 +32,9 @@ import org.robolectric.shadows.ShadowBuild
  * fake [OnDeviceLlmEngine] via its engineFactory seam.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], application = Application::class)
+@Config(sdk = [34], application = Application::class)
 class OnDeviceLlmGatewayTest {
+    @get:Rule val freshDataStore = FreshDataStoreRule()
     private lateinit var prefs: PreferencesStore
     private val app: Application get() = RuntimeEnvironment.getApplication()
 
@@ -258,6 +261,30 @@ class OnDeviceLlmGatewayTest {
         } catch (e: AiError.OnDeviceLowMemory) {
             // expected — the preflight blocks E4B vision on this memory state
         }
+    }
+
+    @Test
+    fun `vision call on a resident engine does not charge the model size again`() = runBlocking {
+        withEnoughFreeMemoryForVision()
+        val engines = mutableListOf<FakeEngine>()
+        val g = gateway(emptyList(), engines, mutableListOf(), mutableListOf())
+        g.generateWithImage("p", byteArrayOf(1), "s")
+        // Below model size + headroom, above the headroom alone: only a resident
+        // engine passes, which is the #208 second-photo case.
+        setMemoryInfo(8L * GB, 600L * MB)
+        g.generateWithImage("p", byteArrayOf(1), "s")
+        assertEquals(1, engines.size)
+    }
+
+    @Test
+    fun `text call on a resident engine does not charge the model size again`() = runBlocking {
+        withEnoughFreeMemoryForLoad()
+        val engines = mutableListOf<FakeEngine>()
+        val g = gateway(emptyList(), engines, mutableListOf(), mutableListOf())
+        g.generate("s", "p")
+        setMemoryInfo(8L * GB, 500L * MB)
+        g.generate("s", "p")
+        assertEquals(1, engines.size)
     }
 
     private fun stubModel(entry: OnDeviceModelEntry) {

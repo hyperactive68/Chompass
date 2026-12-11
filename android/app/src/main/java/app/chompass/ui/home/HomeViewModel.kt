@@ -12,6 +12,7 @@ import app.chompass.data.mergesWithSavedFood
 import app.chompass.data.loadLastGoalChangeSheet
 import app.chompass.models.ActiveBurnShade
 import app.chompass.models.GaugeBudget
+import app.chompass.models.AiFeature
 import app.chompass.models.AiProfile
 import app.chompass.models.analysisSelectedModel
 import app.chompass.models.resolveModelForRequest
@@ -1898,7 +1899,19 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     /** Saves (or, when blank, clears) the note for the selected day. */
     fun setDailyNote(text: String) {
         val day = _selectedDate.value
-        viewModelScope.launch { container.notesRepository.setNote(day, text) }
+        viewModelScope.launch {
+            // Release-visible trace (Codeberg #203): a save that lands on another
+            // day or never reaches the card leaves these lines in a logcat. Day and
+            // length only, never the note text.
+            android.util.Log.i("Chompass", "op=daily_note phase=save day=$day chars=${text.length} blank=${text.isBlank()}")
+            try {
+                container.notesRepository.setNote(day, text)
+            } catch (t: Throwable) {
+                android.util.Log.w("Chompass", "op=daily_note phase=failed day=$day chars=${text.length}", t)
+                throw t
+            }
+            android.util.Log.i("Chompass", "op=daily_note phase=saved day=$day chars=${text.length}")
+        }
     }
 
     /** Clears the note for the selected day. */
@@ -2710,9 +2723,12 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
      * the queue retries on the next foreground sync either way.
      */
     private fun mirrorToHealthBackground(entries: List<FoodEntry>) {
-        if (entries.isEmpty()) return
+        // Planned rows carry a future stamp, which Health Connect rejects and the
+        // retry queue would report as a sync failure. They mirror when logged now.
+        val owed = entries.filterNot { it.planned }
+        if (owed.isEmpty()) return
         viewModelScope.launch {
-            if (entries.any { !container.foodRepository.mirrorEntryToHealth(it) }) {
+            if (owed.any { !container.foodRepository.mirrorEntryToHealth(it) }) {
                 markHealthSyncFailed()
             }
         }
@@ -2904,6 +2920,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                         effectiveScale,
                     )
                 }
+                val stampNow = Instant.now()
+                val stamp = timestampForLogging(
+                    _selectedDate.value,
+                    stampNow,
+                    ZoneId.systemDefault(),
+                    logTime ?: _ui.value.logTimeOverride,
+                )
                 val entry = analysis.toMicronutrients().scaled(effectiveScale, round1 = false).applyTo(
                     FoodEntry(
                         id = id,
@@ -2912,12 +2935,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                         protein = macro(analysis.protein),
                         carbs = macro(analysis.carbs),
                         fat = macro(analysis.fat),
-                        timestamp = timestampForLogging(
-                            _selectedDate.value,
-                            Instant.now(),
-                            ZoneId.systemDefault(),
-                            logTime ?: _ui.value.logTimeOverride,
-                        ),
+                        timestamp = stamp,
                         imageFilename = filename,
                         emoji = analysis.emoji,
                         source = entrySource,
@@ -2936,8 +2954,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                         planned = plannedFor(
                             _ui.value.mealPlanningEnabled,
                             planAction = false,
-                            targetDate = _selectedDate.value,
-                            today = LocalDate.now(),
+                            entryTimestamp = stamp,
+                            now = stampNow,
                         ),
                     )
                 )
@@ -3329,9 +3347,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             _ui.update { it.copy(saving = true) }
             try {
                 val recipeLogId = UUID.randomUUID()
+                val stampNow = Instant.now()
                 val timestamp = timestampForLogging(
                     _selectedDate.value,
-                    Instant.now(),
+                    stampNow,
                     ZoneId.systemDefault(),
                     draft.logTime ?: _ui.value.logTimeOverride,
                 )
@@ -3359,8 +3378,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                         planned = plannedFor(
                             _ui.value.mealPlanningEnabled,
                             planAction = false,
-                            targetDate = _selectedDate.value,
-                            today = LocalDate.now(),
+                            entryTimestamp = timestamp,
+                            now = stampNow,
                         )
                     )
                 }
@@ -3703,9 +3722,12 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             val images = item.imageFilenames.mapNotNull { filename ->
                 runCatching { container.analysisQueue.loadImage(filename) }.getOrNull()
             }
-            // Record what this run will try (one-off override or active profile)
-            // so the queue row can show "Last tried: profile · model".
-            val cfg = container.prefs.aiCallConfig(profileOverride)
+            // Record what this run will try (one-off override or the profile the
+            // entry type routes to) so the queue row can show "Last tried: profile · model".
+            val cfg = container.prefs.aiCallConfig(
+                profileOverride,
+                if (images.isNotEmpty()) AiFeature.FOOD_PHOTO else AiFeature.FOOD_TEXT,
+            )
             container.analysisQueue.upsert(
                 queuedEntryWithAttemptRecord(item, cfg.profile, hasImages = images.isNotEmpty())
             )
@@ -3977,13 +3999,14 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         promoteSavedIndex(template)
         viewModelScope.launch {
             PerfLog.measure("relog", "addEntry", "name=${template.name}") {
-                val entry = template.duplicatedForLogging(timestampForFoodLog(), loggingMealId(template.mealType))
+                val entryTimestamp = timestampForFoodLog()
+                val entry = template.duplicatedForLogging(entryTimestamp, loggingMealId(template.mealType))
                     .copy(
                         planned = plannedFor(
                             _ui.value.mealPlanningEnabled,
                             planAction = false,
-                            targetDate = _selectedDate.value,
-                            today = LocalDate.now(),
+                            entryTimestamp = entryTimestamp,
+                            now = Instant.now(),
                         )
                     )
                 container.foodRepository.addEntry(entry, writeHealth = false)
@@ -3998,14 +4021,15 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     /** Log a Recipe as one named diary row (constituents inside), timestamped to the selected day. */
     fun logRecipe(recipe: app.chompass.models.Recipe) {
         viewModelScope.launch {
+            val entryTimestamp = timestampForFoodLog()
             val entries = container.recipeRepository.logRecipe(
                 recipe,
-                timestampForFoodLog(),
+                entryTimestamp,
                 planned = plannedFor(
                     _ui.value.mealPlanningEnabled,
                     planAction = false,
-                    targetDate = _selectedDate.value,
-                    today = LocalDate.now(),
+                    entryTimestamp = entryTimestamp,
+                    now = Instant.now(),
                 ),
             )
             // Health Connect mirrors in the background so the log path dismisses
@@ -4067,8 +4091,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                         planned = plannedFor(
                             _ui.value.mealPlanningEnabled,
                             planAction = false,
-                            targetDate = targetDate,
-                            today = LocalDate.now(),
+                            entryTimestamp = timestamp,
+                            now = now,
                         ),
                     )
                 }
@@ -4138,50 +4162,173 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             if (_ui.value.saving) return@launch
             _ui.update { it.copy(saving = true) }
             try {
-                val entry = micronutrients.applyTo(
-                    FoodEntry(
-                        name = disambiguateFoodName(
-                            name,
-                            container.foodRepository.existingFoodIdentityKeys(),
-                        ),
-                        calories = calories,
-                        protein = protein,
-                        carbs = carbs,
-                        fat = fat,
-                        timestamp = timestampForLogging(
-                            _selectedDate.value,
-                            Instant.now(),
-                            ZoneId.systemDefault(),
-                            logTime,
-                        ),
-                        source = FoodSource.MANUAL,
-                        mealType = mealType,
-                        servingSizeGrams = servingSizeGrams,
-                        servingUnitOptions = servingUnitOptions,
-                        selectedServingUnit = if (servingUnitOptions.isEmpty()) null else selectedServingUnit,
-                        selectedServingQuantity = if (servingUnitOptions.isEmpty()) null else selectedServingQuantity,
-                        gapAnsweredFields = buildSet {
-                            add("calories")
-                            add("protein")
-                            add("carbs")
-                            add("fat")
-                            app.chompass.models.MicronutrientField.entries.forEach { field ->
-                                if (micronutrients[field] != null) add(field.jsonKey)
-                            }
-                        },
-                        planned = plannedFor(
-                            _ui.value.mealPlanningEnabled,
-                            planAction = false,
-                            targetDate = _selectedDate.value,
-                            today = LocalDate.now(),
-                        ),
-                    )
+                val entry = persistManualEntry(
+                    name = name,
+                    calories = calories,
+                    protein = protein,
+                    carbs = carbs,
+                    fat = fat,
+                    micronutrients = micronutrients,
+                    mealType = mealType,
+                    servingSizeGrams = servingSizeGrams,
+                    servingUnitOptions = servingUnitOptions,
+                    selectedServingUnit = selectedServingUnit,
+                    selectedServingQuantity = selectedServingQuantity,
+                    logTime = logTime,
                 )
-                container.foodRepository.addEntry(entry, writeHealth = false)
                 // Health Connect mirroring is the slowest save step (IPC). Run it
                 // in the background so the sheet can dismiss as soon as the diary
                 // row is on disk (same contract as saveAnalysis).
                 mirrorToHealthBackground(listOf(entry))
+            } finally {
+                _ui.update { it.copy(saving = false) }
+            }
+        }
+    }
+
+    /**
+     * Build and store one manual entry. Callers own the `saving` flag, so a
+     * bulk save can persist every row under one flag. Name disambiguation
+     * re-reads the saved identities on each call, so two same-name rows in
+     * one bulk paste still get distinct identities.
+     */
+    private suspend fun persistManualEntry(
+        name: String,
+        calories: Int,
+        protein: Double,
+        carbs: Double,
+        fat: Double,
+        micronutrients: MicronutrientValues = MicronutrientValues(),
+        mealType: String = MealType.currentMealId,
+        servingSizeGrams: Double = 0.0,
+        servingUnitOptions: List<ServingUnitOption> = emptyList(),
+        selectedServingUnit: String? = null,
+        selectedServingQuantity: Double? = null,
+        logTime: LocalTime,
+    ): FoodEntry {
+        val entry = buildManualEntry(
+            name = name,
+            calories = calories,
+            protein = protein,
+            carbs = carbs,
+            fat = fat,
+            micronutrients = micronutrients,
+            mealType = mealType,
+            servingSizeGrams = servingSizeGrams,
+            servingUnitOptions = servingUnitOptions,
+            selectedServingUnit = selectedServingUnit,
+            selectedServingQuantity = selectedServingQuantity,
+            logTime = logTime,
+            takenNames = container.foodRepository.existingFoodIdentityKeys().toMutableSet(),
+        )
+        container.foodRepository.addEntry(entry, writeHealth = false)
+        return entry
+    }
+
+    /**
+     * Build one manual entry without storing it. The caller owns the write,
+     * so a bulk save can build every row first and store them in one batched
+     * `addEntries` edit. [takenNames] starts as the saved identity keys and
+     * gains each built name, so same-name rows in one batch still get
+     * distinct identities without re-reading the diary per row.
+     */
+    private fun buildManualEntry(
+        name: String,
+        calories: Int,
+        protein: Double,
+        carbs: Double,
+        fat: Double,
+        micronutrients: MicronutrientValues = MicronutrientValues(),
+        mealType: String = MealType.currentMealId,
+        servingSizeGrams: Double = 0.0,
+        servingUnitOptions: List<ServingUnitOption> = emptyList(),
+        selectedServingUnit: String? = null,
+        selectedServingQuantity: Double? = null,
+        logTime: LocalTime,
+        takenNames: MutableSet<String>,
+    ): FoodEntry {
+        val uniqueName = disambiguateFoodName(name, takenNames)
+        takenNames += uniqueName.trim().lowercase()
+        val stampNow = Instant.now()
+        val stamp = timestampForLogging(
+            _selectedDate.value,
+            stampNow,
+            ZoneId.systemDefault(),
+            logTime,
+        )
+        val entry = micronutrients.applyTo(
+            FoodEntry(
+                name = uniqueName,
+                calories = calories,
+                protein = protein,
+                carbs = carbs,
+                fat = fat,
+                timestamp = stamp,
+                source = FoodSource.MANUAL,
+                mealType = mealType,
+                servingSizeGrams = servingSizeGrams,
+                servingUnitOptions = servingUnitOptions,
+                selectedServingUnit = if (servingUnitOptions.isEmpty()) null else selectedServingUnit,
+                selectedServingQuantity = if (servingUnitOptions.isEmpty()) null else selectedServingQuantity,
+                gapAnsweredFields = buildSet {
+                    add("calories")
+                    add("protein")
+                    add("carbs")
+                    add("fat")
+                    app.chompass.models.MicronutrientField.entries.forEach { field ->
+                        if (micronutrients[field] != null) add(field.jsonKey)
+                    }
+                },
+                planned = plannedFor(
+                    _ui.value.mealPlanningEnabled,
+                    planAction = false,
+                    entryTimestamp = stamp,
+                    now = stampNow,
+                ),
+            )
+        )
+        return entry
+    }
+
+    /**
+     * Quick Paste Nutrition Entry: the parser already produced confirmed
+     * drafts, and this hands each one to the exact same manual-entry builder
+     * as the "Manual entry" dialog (issue #165 bulk paste). Every row is
+     * built first, then stored in one batched `addEntries` write like
+     * [saveCopyFromDay], so a failed save writes nothing instead of leaving
+     * the earlier rows in the diary. Name disambiguation, planned-entry
+     * handling, Health Connect mirroring and the `saving` re-entrancy guard
+     * all come along. Fiber is the one field [saveManualEntry] cannot take
+     * as a positional argument, so it rides [MicronutrientValues]. The bulk
+     * save runs under one `saving` flag, so the per-call guard in
+     * [saveManualEntry] cannot drop rows 2..n.
+     */
+    fun saveQuickPasteEntries(
+        drafts: List<app.chompass.services.quickpaste.QuickPasteDraft>,
+        mealType: String = MealType.currentMealId,
+        logTime: LocalTime,
+    ) {
+        if (drafts.isEmpty() || _ui.value.saving) return
+        viewModelScope.launch {
+            if (_ui.value.saving) return@launch
+            _ui.update { it.copy(saving = true) }
+            try {
+                val takenNames = container.foodRepository.existingFoodIdentityKeys().toMutableSet()
+                val entries = drafts.map { draft ->
+                    buildManualEntry(
+                        name = draft.name,
+                        calories = draft.caloriesKcal,
+                        protein = draft.proteinG,
+                        carbs = draft.carbsG,
+                        fat = draft.fatG,
+                        micronutrients = MicronutrientValues(fiber = draft.fiberG),
+                        mealType = mealType,
+                        logTime = logTime,
+                        takenNames = takenNames,
+                    )
+                }
+                container.foodRepository.addEntries(entries, writeHealth = false)
+                mirrorToHealthBackground(entries)
             } finally {
                 _ui.update { it.copy(saving = false) }
             }

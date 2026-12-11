@@ -3,6 +3,7 @@ package app.chompass.services
 import androidx.datastore.preferences.core.edit
 import app.chompass.data.BARCODE_CACHE_MAX_AGE_MS
 import app.chompass.data.BARCODE_CACHE_SCHEMA
+import app.chompass.data.FreshDataStoreRule
 import app.chompass.data.Keys
 import app.chompass.data.PreferencesStore
 import app.chompass.data.setBarcodeCacheImpl
@@ -16,6 +17,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,8 +31,9 @@ import org.robolectric.annotation.Config
  * the current schema on the next successful lookup.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], application = android.app.Application::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class OpenFoodFactsBarcodeCacheTest {
+    @get:Rule val freshDataStore = FreshDataStoreRule()
     private lateinit var server: MockWebServer
     private lateinit var client: OkHttpClient
     private lateinit var prefs: PreferencesStore
@@ -94,6 +97,7 @@ class OpenFoodFactsBarcodeCacheTest {
             prefs,
             client = client,
             baseUrl = server.url("/").toString(),
+            retryDelay = {},
         )
     }
 

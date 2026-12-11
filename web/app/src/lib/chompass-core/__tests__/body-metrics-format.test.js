@@ -4,6 +4,11 @@ import assert from "node:assert/strict";
 import { importBodyMetrics, exportBodyMetrics, deterministicFileId, BODY_METRICS_FORMAT_VERSION } from "../body-metrics-format.js";
 import { loadParityFixture } from "../../parity-fixtures.js";
 
+test("deterministicFileId matches Android UUID.nameUUIDFromBytes", async () => {
+  // RFC 4122 v3 over MD5("file-weight:1234567890123"), the BodyMetricsImporter.fileId rule.
+  assert.equal(await deterministicFileId("weight", 1234567890123), "e581b010-6cc5-31b5-9a83-8082ccde20ce");
+});
+
 test("imports the parity body-metrics fixture without throwing", async () => {
   const doc = loadParityFixture("body-metrics-sample.json");
   assert.equal(doc.export.kind, "body_metrics");
@@ -70,7 +75,18 @@ test("drops body-fat readings outside 3-65 percent on import", async () => {
   };
   const { bodyFat } = await importBodyMetrics(doc);
   assert.equal(bodyFat.length, 1);
-  assert.equal(bodyFat[0].bodyFatPercent, 22.0);
+  assert.equal(bodyFat[0].bodyFatPercent, 0.22);
+});
+
+test("body-fat exports percent and imports back to a fraction", async () => {
+  const doc = exportBodyMetrics({
+    weights: [],
+    measurements: [],
+    bodyFat: [{ id: "bf-1", date: "2026-01-01T00:00:00Z", bodyFatPercent: 0.22 }],
+  });
+  assert.equal(doc.body_fat[0].body_fat_percent, 22.0);
+  const back = await importBodyMetrics(doc);
+  assert.equal(back.bodyFat[0].bodyFatPercent, 0.22);
 });
 
 // --- Scale composition (body-metrics 1.1) ---
