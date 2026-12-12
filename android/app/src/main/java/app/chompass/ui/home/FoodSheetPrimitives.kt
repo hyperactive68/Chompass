@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -102,6 +103,7 @@ import app.chompass.ui.theme.AppMotion
 import app.chompass.ui.components.MagnitudeDrafts
 import app.chompass.models.MacroValueFormatter
 import app.chompass.ui.components.SplitDecimalWheelPicker
+import app.chompass.ui.components.rememberServingWheelStepGrams
 import app.chompass.ui.components.UnitWheelPicker
 import app.chompass.ui.components.WheelSelectionHighlight
 import app.chompass.ui.components.culinaryUnitLabels
@@ -424,12 +426,13 @@ internal fun SheetPillRow(
 internal fun MealPrepToggleRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         Modifier
+            .semantics(mergeDescendants = true) {}
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .toggleable(value = checked, role = Role.Checkbox) { onCheckedChange(it) }
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
+        Checkbox(checked = checked, onCheckedChange = null)
         Text(
             stringResource(R.string.entry_meal_prep),
             fontSize = 14.sp,
@@ -500,6 +503,7 @@ internal fun ServingQuantityCard(
 ) {
     val pickerOptions = ServingUnitOption.pickerOptions(unitOptions)
     val selectedOption = ServingUnitOption.optionMatching(selectedUnitId, unitOptions)
+    val servingWheelStepGrams = rememberServingWheelStepGrams()
     val parsedQuantity = ServingUnitOption.parseQuantity(quantityText)
     // App-generated "serving" unit (OFF barcode / AI fallback) is English in the
     // model; display the localized label(s) instead (unit_serving / _plural).
@@ -701,6 +705,7 @@ internal fun ServingQuantityCard(
                             min = 0,
                             max = maxQuantity.toInt(),
                             unit = if (showUnitWheel) null else selectedUnitLabel,
+                            intStep = if (selectedOption.isGramUnit) servingWheelStepGrams else 1,
                             showSelectionHighlight = !showUnitWheel,
                             initialTyped = focusAmountOnOpen,
                             modifier = if (showUnitWheel) Modifier.weight(1.4f) else Modifier.fillMaxWidth(),

@@ -70,8 +70,13 @@ class GoogleDriveSyncService(
         return true
     }
 
-    /** Coalesced background sync used after a food log or edit. */
-    fun scheduleSyncAfterFoodChange() {
+    /** Coalesced background backup used after a food log or edit. */
+    fun scheduleSyncAfterFoodChange() = scheduleAutomaticBackup()
+
+    /** Keep the app-data backup current after Reset diary when auto-sync is enabled. */
+    fun scheduleSyncAfterDiaryReset() = scheduleAutomaticBackup()
+
+    private fun scheduleAutomaticBackup() {
         scope.launch {
             if (!prefs.googleDriveSyncOnFoodLog.first()) return@launch
             syncMutex.withLock {

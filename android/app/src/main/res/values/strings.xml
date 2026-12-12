@@ -1444,6 +1444,12 @@
         <item>rules</item>
         <item>detection</item>
     </string-array>
+    <string-array name="settings_search_kw_serving_wheel_step">
+        <item>wheel</item>
+        <item>step</item>
+        <item>granularity</item>
+        <item>grams</item>
+    </string-array>
     <string-array name="settings_search_kw_home_display">
         <item>home</item>
         <item>cards</item>
@@ -1769,6 +1775,12 @@
         <item>wipe</item>
         <item>reset</item>
         <item>factory</item>
+    </string-array>
+    <string-array name="settings_search_kw_reset_diary">
+        <item>reset</item>
+        <item>wipe</item>
+        <item>diary</item>
+        <item>new cycle</item>
     </string-array>
     <string name="settings_suggestions">Suggestions</string>
     <string name="settings_suggestions_dismiss">Dismiss</string>
@@ -2134,12 +2146,15 @@
     <string name="settings_refresh_energy_goals">Refresh Energy Burn Goals</string>
     <string name="settings_clear_food_log">Clear Food Log</string>
     <string name="settings_delete_all_data">Delete All Data</string>
+    <string name="settings_reset_diary">Reset Diary</string>
 
     <!-- Settings dialogs -->
     <string name="settings_clear_food_title">Clear food log?</string>
     <string name="settings_clear_food_message">Wipes all food entries and photos. Profile, weights, and settings stay.</string>
     <string name="settings_delete_all_title">Delete all local data?</string>
     <string name="settings_delete_all_message">Wipes profile, food log, weight history, chat, and API keys, then takes you back to onboarding. Health Connect data stays intact.</string>
+    <string name="settings_reset_diary_title">Reset diary?</string>
+    <string name="settings_reset_diary_message">Wipes food entries, weights, body measurements, water, nicotine, caffeine, daily notes, and untracked days. Profile, goals, custom foods, favorites, and recipes stay. This cannot be undone.</string>
     <string name="settings_max_pinned_title">Max 2 Macros Locked</string>
     <string name="settings_max_pinned_message">At most 2 macros can be locked at a time, so one stays free to balance. Unlock another macro first.</string>
     <string name="settings_macro_locked">Locked</string>
@@ -2820,6 +2835,8 @@
     <string name="goal_tier_smart">Smart (full history)</string>
     <string name="settings_serving_unit_mode">Serving size detection</string>
     <string name="settings_serving_unit_heuristics">Serving size rules</string>
+    <string name="settings_serving_wheel_step">Serving wheel step</string>
+    <string name="settings_serving_wheel_step_option">%1$d g</string>
     <string name="sheet_serving_unit_mode">Serving unit inference</string>
     <string name="sheet_serving_unit_heuristics">Customize heuristics</string>
     <string name="serving_unit_mode_grams_only">Grams only</string>

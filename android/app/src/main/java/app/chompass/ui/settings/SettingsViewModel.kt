@@ -138,6 +138,7 @@ data class SettingsUiState(
     /** "kcal" | "kj" — display-only energy unit. Storage stays kcal. */
     val energyUnit: String = "kcal",
     val preferGramsByDefault: Boolean = false,
+    val servingWheelStep: app.chompass.models.ServingWheelStep = app.chompass.models.ServingWheelStep.Default,
     val profile: UserProfile? = null,
     val notificationsEnabled: Boolean = false,
     val streakReminderEnabled: Boolean = false,
@@ -776,6 +777,7 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
                     weightUnit = snap.weightUnit,
                     energyUnit = snap.energyUnit,
                     preferGramsByDefault = snap.preferGramsByDefault,
+                    servingWheelStep = app.chompass.models.ServingWheelStep.fromGrams(snap.servingWheelStepGrams),
                     profile = profile,
                     notificationsEnabled = snap.notificationsEnabled,
                     streakReminderEnabled = snap.streakReminderEnabled,
@@ -2017,6 +2019,11 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
         { copy(preferGramsByDefault = v) },
     )
 
+    fun setServingWheelStep(step: app.chompass.models.ServingWheelStep) = updateUiPref(
+        { container.prefs.setServingWheelStep(step.grams) },
+        { copy(servingWheelStep = step) },
+    )
+
     fun setNotificationsEnabled(v: Boolean) = updateUiPref(
         {
             container.prefs.setNotificationsEnabled(v)
@@ -2858,6 +2865,24 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
             // through it resets the cache and cancels any pending flush, so
             // a debounced write cannot restore the wiped rows afterwards.
             container.syncRepository.applyWipeTombstones(tombs)
+            onComplete()
+        }
+    }
+
+    /**
+     * Diary-only reset (#207): tombstones the diary rows, clears tracking
+     * history, and keeps profile, goals, favorites, and recipes live. The
+     * saved-food snapshot runs first so its favorite touches survive the
+     * tombstone install below.
+     */
+    fun resetDiary(onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            container.foodRepository.snapshotSavedFoodsIntoFavorites()
+            val revisions = container.syncRepository.diaryResetRevisions()
+            container.prefs.resetDiary()
+            container.foodRepository.clear()
+            container.syncRepository.applyWipeTombstones(revisions)
+            container.googleDriveSync.scheduleSyncAfterDiaryReset()
             onComplete()
         }
     }

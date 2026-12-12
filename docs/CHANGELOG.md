@@ -12,6 +12,17 @@ Style: entries follow the release-text style guide (maintainer-local, not publis
 - Added food-database search to recipe ingredients and corrected vitamin A in the Swiss offline database.
 - Refreshed cloud and speech model catalogs and the provider directory, and updated barcode-reader and scale-sync support.
 
+## [6.5.1] - 2026-12-12
+
+### Upstream changes
+
+- Added Reset diary while keeping profile, goals, favorites and recipes; added configurable serving-wheel steps of 1, 5, 10 or 25 g.
+- Fixed TalkBack so the meal-prep toggle is announced as one control.
+
+### Fork changes
+
+- Refreshes the Google Drive backup after Reset diary when automatic sync after food logging is enabled.
+
 ## [6.5.0] - 2026-12-12
 
 ### Upstream changes

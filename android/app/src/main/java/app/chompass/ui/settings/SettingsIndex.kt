@@ -214,6 +214,8 @@ internal val SETTINGS_INDEX: List<SettingsIndexEntry> = listOf(
         R.array.settings_search_kw_serving_unit_display_mode, ChompassRoutes.SETTINGS_FOOD, Icons.Outlined.Tune),
     SettingsIndexEntry(R.string.settings_group_food, R.string.settings_serving_unit_heuristics,
         R.array.settings_search_kw_serving_unit_heuristics, ChompassRoutes.SETTINGS_FOOD, Icons.Outlined.Tune),
+    SettingsIndexEntry(R.string.settings_group_food, R.string.settings_serving_wheel_step,
+        R.array.settings_search_kw_serving_wheel_step, ChompassRoutes.SETTINGS_FOOD, Icons.Outlined.Tune),
 
     // — Display —
     SettingsIndexEntry(R.string.settings_group_app_display, R.string.settings_home_display,
@@ -331,6 +333,8 @@ internal val SETTINGS_INDEX: List<SettingsIndexEntry> = listOf(
         R.array.settings_search_kw_local_backup, ChompassRoutes.SETTINGS_SYNC, Icons.Outlined.FolderOpen),
     SettingsIndexEntry(R.string.settings_danger_zone, R.string.settings_clear_food_log,
         R.array.settings_search_kw_clear_food_log, ChompassRoutes.SETTINGS_DATA, Icons.Outlined.DeleteForever),
+    SettingsIndexEntry(R.string.settings_danger_zone, R.string.settings_reset_diary,
+        R.array.settings_search_kw_reset_diary, ChompassRoutes.SETTINGS_DATA, Icons.Outlined.Refresh),
     SettingsIndexEntry(R.string.settings_danger_zone, R.string.settings_delete_all_data,
         R.array.settings_search_kw_delete_all_data, ChompassRoutes.SETTINGS_DATA, Icons.Outlined.DeleteForever),
 )
