@@ -12,7 +12,13 @@ Style: entries follow the release-text style guide (maintainer-local, not publis
 - Added food-database search to recipe ingredients and corrected vitamin A in the Swiss offline database.
 - Refreshed cloud and speech model catalogs and the provider directory, and updated barcode-reader and scale-sync support.
 
-## [Unreleased]
+## [6.5.0] - 2026-12-12
+
+### Upstream changes
+
+- Added meal-prep logging, one-time recipe variants with cooking notes, and Tandoor meal-plan imports as planned entries.
+- Fixed offline web-app reloads, stale tracker settings, food-photo undo, month-boundary entries, and failed background writes.
+- Improved shared-meal and body-composition transfers, local-day charts, and navigation/accessibility across Android and web.
 
 ## [6.4.1] - 2026-12-11
 

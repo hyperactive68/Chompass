@@ -584,7 +584,9 @@ internal fun FoodRow(
             when {
                 bitmap != null -> androidx.compose.foundation.Image(
                     bitmap = bitmap.asImageBitmap(),
-                    contentDescription = entry.name,
+                    // The adjacent name is the label; a second copy only makes
+                    // TalkBack read the row twice.
+                    contentDescription = null,
                     contentScale = if (entry.source == FoodSource.BARCODE) {
                         androidx.compose.ui.layout.ContentScale.Fit
                     } else {
@@ -643,7 +645,7 @@ internal fun FoodRow(
                     Text(
                         timeFmt.format(entry.timestamp).lowercase(Locale.getDefault()),
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (planningMode && entry.planned && onLogNow != null) {
                         Icon(
@@ -652,8 +654,8 @@ internal fun FoodRow(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .size(16.dp)
-                                .clickable { onLogNow(entry) },
+                                .clickable { onLogNow(entry) }
+                                .size(16.dp),
                         )
                     }
                 }
