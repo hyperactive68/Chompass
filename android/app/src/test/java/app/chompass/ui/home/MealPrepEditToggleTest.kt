@@ -52,7 +52,7 @@ class MealPrepEditToggleTest {
             EditFoodEntrySheet(
                 entry = entry,
                 planningMode = true,
-                onReprocess = { _, _, _ -> sampleAnalysis() },
+                onReprocess = { _, _, _, _, _ -> sampleAnalysis() },
                 onFill = { sampleAnalysis() },
                 onSave = { updated, _ -> saved = updated },
                 onDismiss = {},
