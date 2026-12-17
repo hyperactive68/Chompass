@@ -71,8 +71,8 @@ android {
         applicationId = "app.chompass"
         minSdk = 26
         targetSdk = 36
-        versionCode = 128
-        versionName = "6.5.1"
+        versionCode = 131
+        versionName = "6.6.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         if (releaseAbi != null) {
@@ -264,10 +264,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)
-    // JVM DataStore tests use OkioStorage for platform-independent storage.
-    testImplementation(libs.androidx.datastore.core.okio.jvm)
     testImplementation(libs.robolectric)
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20261213")
     testImplementation(libs.mockwebserver)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)

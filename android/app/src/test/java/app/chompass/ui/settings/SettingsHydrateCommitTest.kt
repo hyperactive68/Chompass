@@ -10,6 +10,7 @@ import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -185,6 +186,7 @@ class SettingsHydrateCommitTest {
             notificationsEnabled = true,
             waterTrackingEnabled = true,
             waterDailyGoalMl = 2_500,
+            healthConnectEnabled = true,
         )
         val current = SettingsUiState(
             notificationsEnabled = true,
@@ -196,6 +198,7 @@ class SettingsHydrateCommitTest {
             notificationsEnabled = false,
             waterTrackingEnabled = false,
             waterDailyGoalMl = 2_000,
+            healthConnectEnabled = false,
         )
 
         val result = commitSettingsHydrate(
@@ -208,6 +211,7 @@ class SettingsHydrateCommitTest {
         assertTrue(result.notificationsEnabled)
         assertTrue(result.waterTrackingEnabled)
         assertEquals(2_500, result.waterDailyGoalMl)
+        assertTrue(result.healthConnectEnabled)
     }
 
     /** Cold start: before the collector's first paint the snapshot still paints the tracker slice. */
@@ -223,5 +227,27 @@ class SettingsHydrateCommitTest {
         val result = commitSettingsHydrate(current, incoming, writeGenAtStart = 0, writeGenNow = 0)
         assertTrue(result.notificationsEnabled)
         assertEquals(2_500, result.waterDailyGoalMl)
+    }
+
+    /** A19: a failed write undoes its own optimistic paint. */
+    @Test
+    fun failedWrite_revertsTheOptimisticPaint() {
+        val before = SettingsUiState(waterTrackingEnabled = false)
+        val optimistic = before.copy(waterTrackingEnabled = true)
+
+        val result = revertIfUnchanged(current = optimistic, optimistic = optimistic, before = before)
+        assertFalse(result.waterTrackingEnabled)
+    }
+
+    /** A19: a newer paint owns the state, so the failed write leaves it alone. */
+    @Test
+    fun failedWrite_keepsANewerPaint() {
+        val before = SettingsUiState(waterTrackingEnabled = false)
+        val optimistic = before.copy(waterTrackingEnabled = true)
+        val newer = optimistic.copy(waterDailyGoalMl = 3_000)
+
+        val result = revertIfUnchanged(current = newer, optimistic = optimistic, before = before)
+        assertTrue(result.waterTrackingEnabled)
+        assertEquals(3_000, result.waterDailyGoalMl)
     }
 }

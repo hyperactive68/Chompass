@@ -22,6 +22,7 @@ import app.chompass.models.HomeCalorieDisplayMode
 import app.chompass.models.HomeCalorieHeroLayout
 import app.chompass.models.HomeMacroCardLayout
 import app.chompass.models.HomeFoodLogLayout
+import app.chompass.models.HomeTrackerPosition
 import app.chompass.models.HomeDisplayPreferences
 import app.chompass.models.HomeTopNutrient
 import app.chompass.models.KetoCarbMode
@@ -453,7 +454,19 @@ internal fun SettingsUiState.withTrackerPrefs(prefs: TrackerPrefs): SettingsUiSt
     waterCupSizeMl = prefs.waterCupSizeMl,
     goalReachedNotificationsEnabled = prefs.goalReachedNotificationsEnabled,
     appUpdateNotificationsEnabled = prefs.appUpdateNotificationsEnabled,
+    healthConnectEnabled = prefs.healthConnectEnabled,
 )
+
+/**
+ * A failed settings write must undo its optimistic paint, but only when
+ * nothing else has repainted the state since — a store collector or a second
+ * write that landed in between owns the newer value (A19).
+ */
+internal fun revertIfUnchanged(
+    current: SettingsUiState,
+    optimistic: SettingsUiState,
+    before: SettingsUiState,
+): SettingsUiState = if (current == optimistic) before else current
 
 internal fun commitSettingsHydrate(
     current: SettingsUiState,
@@ -1110,6 +1123,10 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
 
     fun setHomeFoodLogLayout(layout: HomeFoodLogLayout?) = launchPref {
         container.prefs.setHomeFoodLogLayout(layout?.storageKey)
+    }
+
+    fun setHomeTrackerPosition(position: HomeTrackerPosition) = launchPref {
+        container.prefs.setHomeTrackerPosition(position.storageKey)
     }
 
     fun setFoodLogMacroChips(chips: List<FoodLogMacroChip>) = launchPref {
@@ -3099,12 +3116,15 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
         crossinline reduce: SettingsUiState.() -> SettingsUiState,
     ) {
         viewModelScope.launch {
-            _ui.value = _ui.value.reduce()
+            val before = _ui.value
+            val optimistic = before.reduce()
+            _ui.value = optimistic
             settingsWriteGen++
             try {
                 persist()
             } catch (t: Throwable) {
                 android.util.Log.w("Chompass", "settings persist failed", t)
+                _ui.value = revertIfUnchanged(_ui.value, optimistic, before)
             }
         }
     }

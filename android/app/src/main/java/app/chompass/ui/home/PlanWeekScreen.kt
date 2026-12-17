@@ -29,7 +29,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.chompass.AppContainer
@@ -54,6 +54,7 @@ import app.chompass.ui.components.ChompassDialogActions
 import app.chompass.services.grounding.SuggestionKind
 import app.chompass.ui.components.energyText
 import app.chompass.ui.settings.SettingsSubScreen
+import app.chompass.ui.util.displayLocale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -64,7 +65,6 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Locale
 
 internal data class PlanWeekDay(val date: LocalDate, val entries: List<FoodEntry>)
 
@@ -248,15 +248,15 @@ internal fun PlanWeekScreen(
     nav: androidx.navigation.NavHostController,
 ) {
     val vm: PlanWeekViewModel = viewModel(factory = PlanWeekViewModel.Factory(container))
-    val windowStart by vm.windowStart.collectAsState()
-    val days by vm.days.collectAsState()
-    val tab by vm.tab.collectAsState()
-    val rows by vm.rows.collectAsState()
-    val pickerDay by vm.pickerDay.collectAsState()
-    val loaded by vm.loaded.collectAsState()
-    val loadFailed by vm.loadFailed.collectAsState()
+    val windowStart by vm.windowStart.collectAsStateWithLifecycle()
+    val days by vm.days.collectAsStateWithLifecycle()
+    val tab by vm.tab.collectAsStateWithLifecycle()
+    val rows by vm.rows.collectAsStateWithLifecycle()
+    val pickerDay by vm.pickerDay.collectAsStateWithLifecycle()
+    val loaded by vm.loaded.collectAsStateWithLifecycle()
+    val loadFailed by vm.loadFailed.collectAsStateWithLifecycle()
     val dateFmt = remember { LocaleFormat.shortDate() }
-    val removedEntry by vm.removedAck.collectAsState()
+    val removedEntry by vm.removedAck.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val removedMessage = stringResource(R.string.home_food_removed)
     val undoLabel = stringResource(R.string.action_undo)
@@ -388,7 +388,7 @@ private fun PlanWeekDaySection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                day.date.format(dateFmt).replaceFirstChar { it.uppercase(Locale.getDefault()) },
+                day.date.format(dateFmt).replaceFirstChar { it.uppercase(displayLocale()) },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -60,7 +60,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,12 +93,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZoneId
 import java.util.UUID
 import app.chompass.AppContainer
 import app.chompass.MainActivity
@@ -113,10 +111,10 @@ import app.chompass.models.FoodSource
 import app.chompass.models.offersFavoriteSave
 import app.chompass.models.CaffeineEntry
 import app.chompass.models.NicotineEntry
-import app.chompass.models.WaterAmountFormat
 import app.chompass.models.builtinCaffeineDefaultMg
 import app.chompass.models.HomeCalorieHeroLayout
 import app.chompass.models.HomeFoodLogLayout
+import app.chompass.models.HomeTrackerPosition
 import app.chompass.models.HomeTopNutrient
 import app.chompass.models.MilkKind
 import app.chompass.models.WaterEntry
@@ -164,19 +162,29 @@ fun HomeScreen(
     onPlanWeek: (() -> Unit)? = null,
 ) {
     val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container))
-    val ui by vm.ui.collectAsState()
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val hasTrackers = ui.fastingEnabled || ui.waterTrackingEnabled ||
+        ui.nicotineTrackingEnabled || ui.caffeineTrackingEnabled
+    val trackersAboveDiary = ui.homeDisplay.trackerPosition == HomeTrackerPosition.ABOVE_DIARY
     val ctx = LocalContext.current
-    val textInputDraft by vm.textInputDraft.collectAsState()
-    val seedingSampleData by container.testDataSeeder.seeding.collectAsState()
-    val weekStartDay by container.prefs.weekStartDay.collectAsState(initial = app.chompass.models.WeekStartDay.MONDAY)
+    val textInputDraft by vm.textInputDraft.collectAsStateWithLifecycle()
+    val seedingSampleData by container.testDataSeeder.seeding.collectAsStateWithLifecycle()
+    val weekStartDay by container.prefs.weekStartDay.collectAsStateWithLifecycle(initialValue = app.chompass.models.WeekStartDay.MONDAY)
     // Codeberg #20 phase 2: master AI-features switch — hides the AI entry tiles
     // and the What-if row, and ignores the camera/voice launcher shortcuts.
-    val aiFeaturesEnabled by container.prefs.aiFeaturesEnabled.collectAsState(initial = true)
-    val useSystemDateTimePickers by container.prefs.useSystemDateTimePickers.collectAsState(initial = false)
+    val aiFeaturesEnabled by container.prefs.aiFeaturesEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val useSystemDateTimePickers by container.prefs.useSystemDateTimePickers.collectAsStateWithLifecycle(initialValue = false)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) vm.refreshActivitySnapshot()
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    vm.setForeground(true)
+                    vm.refreshActivitySnapshot()
+                }
+                Lifecycle.Event.ON_STOP -> vm.setForeground(false)
+                else -> Unit
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -255,10 +263,10 @@ fun HomeScreen(
     /** When true, camera opens without clearing staged photos (Add label / Add photo). */
     var appendToStagedPhotos by rememberSaveable { mutableStateOf(false) }
     val photoSession = container.foodPhotoSession
-    val stagedPhotoBytes by photoSession.stagedImages.collectAsState()
-    val showMultiPhotoCapture by photoSession.reviewOpen.collectAsState()
-    val isImportingPhotos by photoSession.importFromLibrary.collectAsState()
-    val importFailedTick by photoSession.importFailedTick.collectAsState()
+    val stagedPhotoBytes by photoSession.stagedImages.collectAsStateWithLifecycle()
+    val showMultiPhotoCapture by photoSession.reviewOpen.collectAsStateWithLifecycle()
+    val isImportingPhotos by photoSession.importFromLibrary.collectAsStateWithLifecycle()
+    val importFailedTick by photoSession.importFailedTick.collectAsStateWithLifecycle()
     var showDiscardPhotosConfirm by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val photoImportFailedMessage = stringResource(R.string.photo_import_failed)
@@ -331,7 +339,7 @@ fun HomeScreen(
 
     // Share-sheet photos only. Merge into FoodPhotoSession while RESUMED so a
     // stopped duplicate MainActivity cannot clear the inbox first.
-    val sharedImages by container.sharedImageInbox.collectAsState()
+    val sharedImages by container.sharedImageInbox.collectAsStateWithLifecycle()
     // Busy flips on every analysis phase; read it through the updated state
     // and wait it out instead of restarting repeatOnLifecycle per flip.
     val analysisBusy by rememberUpdatedState(ui.isEntryAnalysisBusy)
@@ -351,7 +359,7 @@ fun HomeScreen(
     // in the app-scoped inbox until the destination UI dismisses — clearing into
     // ephemeral Compose flags alone lost Voice/Barcode after a NavHost remount
     // (e.g. System theme palette refresh on resume), same class of bug as share-ins.
-    val shortcutEntry by container.shortcutEntryInbox.collectAsState()
+    val shortcutEntry by container.shortcutEntryInbox.collectAsStateWithLifecycle()
     fun clearShortcut(action: ShortcutEntryAction) {
         if (container.shortcutEntryInbox.value == action) {
             container.shortcutEntryInbox.value = null
@@ -465,7 +473,7 @@ fun HomeScreen(
         }
     }
 
-    val today = LocalDate.now()
+    val today = ui.today
     val selectedDate = ui.date
     val isToday = selectedDate == today
     val isDark = isDarkTheme()
@@ -476,7 +484,7 @@ fun HomeScreen(
     // MacroPlanResolver on EVERY getter access, dayTypeActiveStats merges
     // two maps and computes per profile. Remember them per state change
     // instead of paying that per composable frame.
-    val resolvedTargets = remember(ui.profile, ui.date, ui.goalJournal) { ui.resolvedDayTargets }
+    val resolvedTargets = remember(ui.profile, ui.date, ui.goalJournal, ui.today) { ui.resolvedDayTargets }
     val dayTypeStats = remember(ui.goalJournal, ui.healthEnergyActiveByDay, ui.manualActiveByDay, ui.date) {
         ui.dayTypeActiveStats
     }
@@ -923,6 +931,21 @@ fun HomeScreen(
                 }
             }
 
+            if (hasTrackers && trackersAboveDiary) {
+                item(key = "trackers") {
+                    HomeTrackerBlock(
+                        ui = ui,
+                        onStartFast = vm::startFast,
+                        onStopFast = vm::stopFast,
+                        onOpenSettings = onOpenSettings,
+                        onOpenWaterHistory = { showWaterHistory = true },
+                        onOpenNicotineHistory = { showNicotineHistory = true },
+                        onOpenCaffeineHistory = { showCaffeineHistory = true },
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+            }
+
             // Food log
             item { Spacer(Modifier.height(4.dp)) }
             // Daily note (Codeberg #58a): day-scoped like the water card, so it
@@ -1066,7 +1089,7 @@ fun HomeScreen(
                                     },
                                     onToggleFavorite = { vm.toggleFavorite(entry) },
                                     planningMode = ui.mealPlanningEnabled,
-                                    onLogNow = { vm.logPlannedEntryNow(it) },
+                                    onLogNow = { scope.launch { vm.logPlannedEntryNow(it) } },
                                 )
                             }
                             if (index != group.entries.lastIndex) Divider()
@@ -1075,81 +1098,20 @@ fun HomeScreen(
                 }
             }
 
-            // Trackers sit below the diary: the food log is the primary
-            // surface, and four tracker rows above it pushed the day's meals
-            // off the first screen.
-            if (ui.fastingEnabled || ui.waterTrackingEnabled ||
-                ui.nicotineTrackingEnabled || ui.caffeineTrackingEnabled
-            ) {
-                item {
-                    Column(
-                        Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (ui.fastingEnabled) {
-                            FastingProgressRow(
-                                phase = ui.fastingPhase,
-                                fastHours = ui.fastingGoalHours,
-                                eatHours = ui.fastingEatHours,
-                                fastElapsedMillis = ui.fastingElapsedMillis,
-                                eatElapsedMillis = ui.fastingEatingElapsedMillis,
-                                nextFastStartMillis = ui.fastingNextFastStartMillis,
-                                nowMillis = ui.fastingNowMillis,
-                                goalReached = ui.fastingGoalReached,
-                                autoStarted = ui.fastingAutoStarted,
-                                autoMode = ui.fastingAutoWindows && ui.fastingGoalHours > 0,
-                                onStart = vm::startFast,
-                                onStop = vm::stopFast,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
-                        if (ui.waterTrackingEnabled) {
-                            val nextDrinkLabel = ui.waterNextPlan?.let { plan ->
-                                val amount = if (ui.weightMetric) {
-                                    stringResource(R.string.water_amount_ml, plan.drinkMl)
-                                } else {
-                                    stringResource(
-                                        R.string.water_amount_fl_oz,
-                                        WaterAmountFormat.flOzFromMl(plan.drinkMl).coerceAtLeast(1),
-                                    )
-                                }
-                                val fireZone = Instant.ofEpochMilli(plan.nextFireMillis)
-                                    .atZone(ZoneId.systemDefault())
-                                val time = formatClockMillis(ctx, plan.nextFireMillis)
-                                if (fireZone.toLocalDate().isAfter(LocalDate.now())) {
-                                    stringResource(R.string.home_water_next_tomorrow, amount, time)
-                                } else {
-                                    stringResource(R.string.home_water_next, amount, time)
-                                }
-                            }
-                            WaterProgressRow(
-                                current = ui.waterTodayMl,
-                                goal = ui.waterDailyGoalMl,
-                                useMetric = ui.weightMetric,
-                                auto = ui.waterGoalDynamic,
-                                onAutoClick = onOpenSettings,
-                                nextDrinkLabel = nextDrinkLabel,
-                                onClick = { showWaterHistory = true },
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
-                        if (ui.nicotineTrackingEnabled) {
-                            NicotineProgressRow(
-                                current = ui.nicotineTodayCount,
-                                limit = ui.nicotineDailyLimit,
-                                onClick = { showNicotineHistory = true },
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
-                        if (ui.caffeineTrackingEnabled) {
-                            CaffeineProgressRow(
-                                currentMg = ui.caffeineTodayMg,
-                                limit = ui.optionalNutrientGoals.caffeine,
-                                onClick = { showCaffeineHistory = true },
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
-                    }
+            // Trackers sit below the diary by default: the food log is the
+            // primary surface, and four tracker rows above it pushed the day's
+            // meals off the first screen. Customize Home can move them above.
+            if (hasTrackers && !trackersAboveDiary) {
+                item(key = "trackers") {
+                    HomeTrackerBlock(
+                        ui = ui,
+                        onStartFast = vm::startFast,
+                        onStopFast = vm::stopFast,
+                        onOpenSettings = onOpenSettings,
+                        onOpenWaterHistory = { showWaterHistory = true },
+                        onOpenNicotineHistory = { showNicotineHistory = true },
+                        onOpenCaffeineHistory = { showCaffeineHistory = true },
+                    )
                 }
             }
         }
@@ -2389,7 +2351,7 @@ fun HomeScreen(
     // Settings-hosted gaps sheet surfaces the same snackbar back on Home. The
     // snackbar waits for the Home-hosted sheet to close so its action window
     // doesn't burn behind the modal.
-    val fillGapsUndo by container.fillGapsEngine.lastUndo.collectAsState()
+    val fillGapsUndo by container.fillGapsEngine.lastUndo.collectAsStateWithLifecycle()
     LaunchedEffect(fillGapsUndo, showFillGapsSheet) {
         val snapshot = fillGapsUndo ?: return@LaunchedEffect
         if (showFillGapsSheet) return@LaunchedEffect
@@ -2412,6 +2374,9 @@ fun HomeScreen(
         }
     }
     editingEntry?.let { entry ->
+        // Hoisted out of the save lambdas: a LocalContext resource query inside
+        // a coroutine is a lint error (LocalContextGetResourceValueCall).
+        val saveFailedMessage = stringResource(R.string.error_title)
         EditFoodEntrySheet(
             entry = entry,
             optionalGoals = ui.optionalNutrientGoals,
@@ -2439,14 +2404,28 @@ fun HomeScreen(
                 vm.fillFoodEntry(entry, onProgress)
             },
             onSave = { updated, applyTimeToMeal ->
-                vm.updateEntry(entry, updated, applyTimeToMeal)
-                editingEntry = null
-                focusServingOnEdit = false
+                scope.launch {
+                    runCatching { vm.updateEntry(entry, updated, applyTimeToMeal) }
+                        .onSuccess {
+                            editingEntry = null
+                            focusServingOnEdit = false
+                        }
+                        .onFailure {
+                            snackbarHostState.showSnackbar(saveFailedMessage)
+                        }
+                }
             },
             onLogNow = { updated ->
-                vm.logPlannedEntryNow(updated)
-                editingEntry = null
-                focusServingOnEdit = false
+                scope.launch {
+                    runCatching { vm.logPlannedEntryNow(updated) }
+                        .onSuccess {
+                            editingEntry = null
+                            focusServingOnEdit = false
+                        }
+                        .onFailure {
+                            snackbarHostState.showSnackbar(saveFailedMessage)
+                        }
+                }
             },
             onDismiss = { editingEntry = null; focusServingOnEdit = false }
         )

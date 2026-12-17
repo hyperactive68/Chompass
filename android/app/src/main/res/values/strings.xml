@@ -1454,6 +1454,8 @@
         <item>home</item>
         <item>cards</item>
         <item>nutrients</item>
+        <item>tracker</item>
+        <item>position</item>
     </string-array>
     <string-array name="settings_search_kw_calorie_gauge">
         <item>gauge</item>
@@ -2503,6 +2505,9 @@
     <string name="home_display_active_calories_add_active_note">In Add Active mode the burn is part of the gauge automatically.</string>
     <string name="home_display_group_nutrients">Nutrient cards</string>
     <string name="home_display_group_food_log">Food log</string>
+    <string name="home_display_tracker_position">Tracker position</string>
+    <string name="home_tracker_position_below">Below diary</string>
+    <string name="home_tracker_position_above">Above diary</string>
     <string name="home_display_calorie_layout">Calorie layout</string>
     <string name="home_calorie_layout_default">Default</string>
     <string name="home_calorie_layout_gauge">Arc gauge + numbers</string>
@@ -3042,13 +3047,13 @@
     <string name="settings_calc_daytypes_clamp_formula">profile calories = clamp between max(BMR, 1,200) and the auto ceiling\nmacros re-balanced to the new calorie total</string>
     <string name="settings_calc_sec_body">Body composition estimates</string>
     <string name="settings_calc_body_name">Tape-measure derived metrics</string>
-    <string name="settings_calc_body_used">Optional circumferences can derive waist-to-hip, waist-to-height, US Navy body-fat %, and wrist frame size. These are rough tape-measure estimates. They do not override BMR unless you separately enter a body-fat percentage on your profile.</string>
+    <string name="settings_calc_body_used" formatted="false">Optional circumferences can derive waist-to-hip, waist-to-height, US Navy body-fat %, and wrist frame size. These are rough tape-measure estimates. They do not override BMR unless you separately enter a body-fat percentage on your profile.</string>
     <string name="settings_calc_body_formula">Waist-to-hip = waist ÷ hips\nWaist-to-height = waist ÷ height\nUS Navy %BF: sex-specific log equations (neck, waist, hips, height)</string>
     <string name="settings_calc_rfm_name">RFM body fat %</string>
     <string name="settings_calc_rfm_used">Shown from waist and height when those are logged. Does not write body fat unless you confirm Use as my body fat. Gender other uses the male coefficient, like Navy.</string>
     <string name="settings_calc_rfm_formula" formatted="false">%BF = 64 − 20 × (height ÷ waist) + 12 × sex\nsex = 0 male, 1 female. Rejected outside 2–65%.</string>
     <string name="settings_not_medical_title">Not medical advice</string>
-    <string name="settings_not_medical_body">Chompass is an estimation tool, not a clinical instrument. Formula estimates can be off (often around ±10% for BMR). Consult a registered dietitian, physician, or sports medicine professional before significant diet changes, especially if you have a medical condition, are pregnant or breastfeeding, are under 18, or are managing an eating disorder.</string>
+    <string name="settings_not_medical_body" formatted="false">Chompass is an estimation tool, not a clinical instrument. Formula estimates can be off (often around ±10% for BMR). Consult a registered dietitian, physician, or sports medicine professional before significant diet changes, especially if you have a medical condition, are pregnant or breastfeeding, are under 18, or are managing an eating disorder.</string>
     <string name="settings_safety_medical">Safety &amp; Medical</string>
     <string name="settings_safety_summary">Read this before making major diet changes</string>
     <string name="settings_safety_open">View</string>

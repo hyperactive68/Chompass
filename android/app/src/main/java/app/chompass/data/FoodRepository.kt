@@ -1,5 +1,6 @@
 package app.chompass.data
 
+import android.util.Log
 import app.chompass.debug.DebugTrace
 import app.chompass.models.DailyFoodTotals
 import app.chompass.models.FoodEntry
@@ -26,6 +27,8 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+private const val TAG = "Chompass"
 
 private fun FoodEntry.month(): YearMonth = YearMonth.from(timestamp.atZone(ZoneId.systemDefault()))
 
@@ -759,7 +762,11 @@ class FoodRepository(
         val existingIds = current.map { it.id }.toSet()
         val restored = external.mapNotNull { record ->
             val id = manager.ownRecordId(record.clientRecordId) ?: return@mapNotNull null
-            if (id in existingIds) return@mapNotNull null
+            if (id in existingIds) {
+                Log.i(TAG, "op=hc_nutrition phase=restore_skip id=$id reason=exists")
+                return@mapNotNull null
+            }
+            Log.i(TAG, "op=hc_nutrition phase=restore id=$id clientId=${record.clientRecordId ?: "-"} time=${record.time.epochSecond} name=${record.name}")
             externalToFoodEntry(record, id)
         }
         if (restored.isEmpty()) return
@@ -778,7 +785,9 @@ class FoodRepository(
         val incoming = external.mapNotNull { record ->
             val name = record.name?.trim().orEmpty()
             if (name.isEmpty()) return@mapNotNull null
-            externalToFoodEntry(record, externalId(record.clientRecordId, record.recordId, record.time))
+            val id = externalId(record.clientRecordId, record.recordId, record.time)
+            Log.i(TAG, "op=hc_nutrition phase=import id=$id clientId=${record.clientRecordId ?: "-"} time=${record.time.epochSecond} name=$name")
+            externalToFoodEntry(record, id)
         }
         if (incoming.isEmpty()) return
         val existingById = prefs.foodEntries.first().associateBy { it.id }
@@ -882,10 +891,16 @@ class FoodRepository(
      * entries keep pure disambiguation (different food, same name → suffix).
      */
     suspend fun savedOrDisambiguatedName(rawName: String, barcode: String?): String {
-        if (savedTemplateFor(rawName, barcode) != null) {
+        // One read of each store for both legs: the template collapse and the
+        // identity-key set come from the same snapshot (A17).
+        val entries = prefs.foodEntries.first()
+        val favorites = prefs.favoriteFoodEntries.first()
+        if (savedFoodTemplateFor(savedFoodTemplates(entries, favorites), rawName, barcode) != null) {
             return rawName.trim().ifEmpty { rawName }
         }
-        return disambiguateFoodName(rawName, existingFoodIdentityKeys())
+        val keys = entries.mapNotNull { it.favoriteKey.takeIf(String::isNotEmpty) }.toSet() +
+            favorites.mapNotNull { it.favoriteKey.takeIf(String::isNotEmpty) }
+        return disambiguateFoodName(rawName, keys)
     }
 
     /**

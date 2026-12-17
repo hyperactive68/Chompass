@@ -28,7 +28,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import app.chompass.models.EnergyFormat
 import app.chompass.AppContainer
@@ -55,13 +55,13 @@ import app.chompass.models.UserProfile
 import app.chompass.ui.components.energyUnitLabel
 import app.chompass.ui.navigation.ChompassRoutes
 import app.chompass.ui.navigation.LocalEnergyUnit
+import app.chompass.ui.util.displayLocale
 import app.chompass.models.GoalJournal
 import app.chompass.ui.theme.dayTypeColor
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * Settings → Goals → Day types editor (Codeberg #60 phase 2). Everything here
@@ -79,7 +79,7 @@ fun DayTypesSettingsScreen(
     onBack: () -> Unit,
 ) {
     val vm: SettingsViewModel = rememberSettingsViewModel(container, nav)
-    val ui by vm.ui.collectAsState()
+    val ui by vm.ui.collectAsStateWithLifecycle()
     val profile = ui.profile
     val plan = profile?.macroPlan
     val today = remember { LocalDate.now() }
@@ -602,7 +602,7 @@ private data class OverrideRow(val date: LocalDate, val profileName: String)
 /** "Mon, Aug 31" in the user's locale. */
 @Composable
 private fun previewDateLabel(day: LocalDate): String {
-    val locale = LocaleFormat.first(java.util.Locale.getDefault())
+    val locale = displayLocale()
     val formatter = remember(locale) {
         DateTimeFormatter.ofPattern("EEE, d MMM", locale)
     }
@@ -612,7 +612,7 @@ private fun previewDateLabel(day: LocalDate): String {
 /** "Monday" localized; week starts Monday, matching the weekday-map order. */
 @Composable
 private fun weekdayLabel(day: DayOfWeek): String {
-    val locale = LocaleFormat.first(java.util.Locale.getDefault())
+    val locale = displayLocale()
     return remember(day, locale) {
         day.getDisplayName(TextStyle.FULL, locale)
     }

@@ -1135,6 +1135,9 @@
     <string name="home_display_active_calories_add_active_note">În modul de adăugare a arderii active, arderea face automat parte din contor.</string>
     <string name="home_display_group_nutrients">Carduri de nutrienți</string>
     <string name="home_display_group_food_log">Jurnalul alimentar</string>
+    <string name="home_display_tracker_position">Poziția urmăririlor</string>
+    <string name="home_tracker_position_below">Sub jurnalul alimentar</string>
+    <string name="home_tracker_position_above">Deasupra jurnalului alimentar</string>
     <string name="home_display_calorie_layout">Aspect calorii</string>
     <string name="home_calorie_layout_default">Implicit</string>
     <string name="home_calorie_layout_gauge">Indicator în arc + cifre</string>
@@ -1453,7 +1456,7 @@
     <string name="settings_calc_adaptive_name">Obiective adaptive (săptămânal)</string>
     <string name="settings_calc_adaptive_used">Când este activ, Chompass compară tendința ta de greutate observată cu ritmul săptămânal ales și ajustează caloriile cu până la ±150 kcal/zi (minimum 25 kcal). Prag de siguranță: max(BMR, 1200 kcal). Plafon de siguranță: 125%% din menținerea măsurată sau din formulă. Necesită cel puțin 4 zile cu mâncare înregistrată și 3 cântăriri, sau date de energie din Health Connect.</string>
     <string name="settings_calc_body_formula">Talie/șolduri = talie ÷ șolduri\nTalie/înălțime = talie ÷ înălțime\n%BF Marina SUA: ecuații logaritmice pe sexe (gât, talie, șolduri, înălțime)</string>
-    <string name="settings_calc_rfm_name">% grăsime RFM</string>
+    <string name="settings_calc_rfm_name" formatted="false">% grăsime RFM</string>
     <string name="settings_calc_rfm_used">Afișat din talie și înălțime când sunt înregistrate. Nu scrie grăsimea corporală până confirmi Folosește ca grăsimea mea. Genul altul folosește coeficientul masculin, ca Navy.</string>
     <string name="settings_calc_rfm_formula" formatted="false">%BF = 64 − 20 × (înălțime ÷ talie) + 12 × sex\nsex = 0 bărbat, 1 femeie. Respins în afara 2–65%.</string>
     <string name="settings_calc_body_name">Valori derivate din măsurători cu banda</string>
@@ -2630,6 +2633,8 @@ macro-urile reechilibrate la noul total caloric</string>
         <item>acasă</item>
         <item>carduri</item>
         <item>nutrienți</item>
+        <item>urmărire</item>
+        <item>poziție</item>
     </string-array>
     <string-array name="settings_search_kw_calorie_gauge">
         <item>contor</item>
