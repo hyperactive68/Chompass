@@ -1,7 +1,7 @@
 <table>
   <tr>
     <td bgcolor="#ffebe9">
-      <strong>⚠️ This is a fork of Chompass.</strong><br />
+      <strong>⚠️ This is a vibecoded fork of Chompass that adds some personal changes.</strong><br />
       This GitHub repository is maintained separately from the upstream project at <a href="https://codeberg.org/fitguy/chompass">Codeberg</a>.
     </td>
   </tr>
