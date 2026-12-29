@@ -4,6 +4,8 @@
 /** @type {Readonly<Record<string, string>>} */
 export const pl = Object.freeze({
   "entry.save_to_favorites": "Zapisz do ulubionych",
+  "entry.photo_estimate": "Szacunek ze zdjęcia",
+  "entry.portion_aria": "Część szacunku ze zdjęcia",
   "settings.goals.full_credit": "Zalicz pełny trening",
   "settings.goals.full_credit_hint": "Dodaje dzisiejsze zmierzone spalanie do pełnego celu. Domyślnie wyłączone. Mierzone spalanie działa tylko na Androidzie; tu budżet to pełny cel plus ręcznie dodane spalanie.",
 
@@ -62,6 +64,8 @@ export const pl = Object.freeze({
   "settings.speech.browser_default": "Domyślny przeglądarki",
 
   // Diary / home
+  "diary.planned": "Zaplanowane",
+  "diary.log_now": "Zaloguj teraz",
   "diary.empty": "Brak wpisów na ten dzień. Stuknij +, aby dodać jedzenie.",
   "diary.empty_no_profile": "Skonfiguruj profil, aby zacząć śledzenie.",
   "diary.nothing": "Tutaj jeszcze nic nie ma.",
@@ -335,6 +339,7 @@ export const pl = Object.freeze({
   "error.load_failed": "Nie udało się wczytać danych.",
   "toast.saved": "Zapisano",
   "toast.deleted": "Usunięto",
+  "toast.logged": "Zapisano: {name}",
   "toast.copied": "Skopiowano",
 
   // Entry / meal constituents
@@ -343,11 +348,13 @@ export const pl = Object.freeze({
   "diary.fill_banner_few": "{n} posiłki mają brakujące dane odżywcze",
   "diary.fill_banner_plural": "{n} posiłków ma brakujące dane odżywcze",
   "diary.fill_missing": "Uzupełnij braki",
+  "diary.no_recipes_synced": "Brak przepisów. Przepisy z aplikacji na Androida pojawią się tutaj po synchronizacji.",
   "entry.ai.mode_fill": "Uzupełnij braki",
   "entry.ai.mode_reanalyze": "Analizuj ponownie",
   "entry.ai.mode_recalculate": "Przelicz ponownie",
   "entry.ai.mode_recalculate_hint": "Szacuje ponownie sumy na podstawie bieżącego zestawu składników — Twoje edycje zostają, zmieniają się tylko liczby.",
   "entry.ai.missing_line": "Brakuje: {labels}",
+  "entry.correct_hint_ingredients": "Opisz zmianę, na przykład banan zamiast jagód. AI zaktualizuje składniki, ilość i wartości odżywcze, a Ty sprawdzisz wynik.",
   "gaps.apply": "Zastosuj",
   "gaps.apply_all": "Zastosuj wszystko",
   "gaps.focus_all": "Wszystkie braki",
@@ -365,6 +372,7 @@ export const pl = Object.freeze({
   "entry.constituents.title": "Składniki",
   "entry.constituents.count": "Składniki ({count})",
   "entry.constituents.add": "Dodaj składnik",
+  "entry.constituents.add_manual": "Wprowadź ręcznie",
   "entry.constituents.remove": "Usuń składnik",
   "entry.constituents.name": "Nazwa",
   "entry.constituents.quantity": "Ilość",
@@ -541,6 +549,9 @@ export const pl = Object.freeze({
   "measurements.source_navy": 'US Navy',
   "measurements.source_rfm": 'RFM',
   "entry.saved_meal_review_hint": "Dodaj zapisuje ten posiłek. Ołówek edytuje zapisane jedzenie.",
+  "entry.variant.change": "Zmień",
+  "entry.variant.name": "{base} + {toppings}",
+  "entry.variant.suggestions": "Z wcześniejszych posiłków",
   "manual_active.delete": "Usuń",
 
   // goal_phases.* (mirror of Android res/values-pl)

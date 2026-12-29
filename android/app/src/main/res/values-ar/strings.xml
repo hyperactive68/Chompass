@@ -678,7 +678,6 @@
     <string name="queue_run_with">التشغيل باستخدام…</string>
     <string name="queue_last_attempt">آخر محاولة: %1$s · %2$s</string>
     <string name="queue_run_with_direct_note">تم استخدام «%1$s» مباشرةً — تم تخطي الملف الشخصي الاحتياطي.</string>
-    <string name="queue_run_refused_busy">هناك تحليل آخر قيد التنفيذ بالفعل. انتظر حتى ينتهي، ثم شغّل الإدخال مرة أخرى.</string>
     <string name="widget_all_metrics_label">Chompass اليوم</string>
     <string name="widget_all_metrics_description">شاهد سعرات اليوم والبروتين والكربوهيدرات والدهون في أداة واحدة.</string>
     <string name="settings_needs_health_connect">يتطلب Health Connect</string>
@@ -760,17 +759,7 @@
     <string name="manual_active_subtitle">أضِف السعرات المحروقة من مشي أو ركوب أو تمرين. تمتد ميزانية اليوم عند تفعيل «إضافة الحرق النشط».</string>
     <string name="manual_active_title">تسجيل الحرق النشط</string>
     <string name="meal_photos_add_label">إضافة ملصق</string>
-    <string name="meal_photos_confirm_back">متابعة التعديل</string>
-    <string name="meal_photos_confirm_continue">التحليل على أي حال</string>
-    <string name="meal_photos_confirm_no_note">لا توجد ملاحظة بعد. تقديرات الذكاء الاصطناعي أقل دقة بدون كميات أو وصف. المتابعة على أي حال؟</string>
-    <string name="meal_photos_confirm_one_photo">صورة واحدة فقط. لقطة ثانية (زاوية أخرى أو ملصق التغذية) تساعد غالبًا. المتابعة بصورة واحدة؟</string>
-    <string name="meal_photos_confirm_sparse">لا ملاحظة وصورة واحدة فقط. أضِف نصيحة أو صورة ملصق لتقدير أفضل، أو تابع على أي حال.</string>
-    <string name="meal_photos_confirm_title">التحليل الآن؟</string>
-    <string name="meal_photos_dont_ask_note">عدم السؤال عن ملاحظة مرة أخرى</string>
     <string name="meal_photos_note_section">ما هذا؟</string>
-    <string name="meal_photos_skip_note">تخطّي الملاحظة والتحليل</string>
-    <string name="meal_photos_subtitle">أضِف ملاحظة قصيرة وصورة ثانية اختياريًا (مثل ملصق التغذية)، ثم اضغط تحليل. يبدأ الذكاء الاصطناعي فقط بعد التأكيد.</string>
-    <string name="meal_photos_subtitle_note_optional">أضِف صورة أخرى أو نصيحة إن أردت، ثم تحليل. يبدأ الذكاء الاصطناعي فقط بعد التأكيد.</string>
     <string name="meal_photos_title">قبل التحليل</string>
     <string name="on_device_model_accuracy_notice">هذه النماذج ليست بدقة الذكاء الاصطناعي السحابي. توقّع سعرات خاطئة أو عناصر فائتة أو قراءة ضعيفة للصور، خاصة مع نموذج E2B الأصغر. يبقى المزوّدون السحابيون الخيار الموصى به للتسجيل الموثوق.</string>
     <string name="on_device_model_device_notice">مُختبر على Pixel 9a (GrapheneOS). أجهزة أخرى، خاصة الأقل مستوى أو غير Tensor، لم تُتحقّق بعد وقد تكون أبطأ أو غير مدعومة؛ المزوّد السحابي أكثر أمانًا هناك.</string>
@@ -807,8 +796,6 @@
     <string name="settings_offline_index_wifi_only">التنزيل عبر Wi-Fi فقط</string>
     <string name="settings_offline_index_wifi_only_desc">تنتظر تنزيلات الحزم اتصالاً غير محدود ما لم تعطّل هذا.</string>
     <string name="settings_offline_index_license_footer">بيانات الحزم: Open Food Facts (رخصة قاعدة البيانات المفتوحة) وUSDA FoodData Central (ملكية عامة). تُنزَّل الحزم مرة واحدة من صفحة إصدارات هذا المشروع؛ ولا ترسل عمليات المسح أي استعلام إلى مكان جديد. اضغط على حزمة مُنزَّلة لإزالتها.</string>
-    <string name="settings_photo_note_prompt">السؤال عن ملاحظة للصورة</string>
-    <string name="settings_photo_note_prompt_footer">عند التفعيل، يُبرز إدخال الصورة حقل الملاحظة قبل التحليل. يمكنك التأكيد والمتابعة بدون ملاحظة.</string>
     <string name="settings_progress_default_range">النطاق الافتراضي للتقدّم</string>
     <string name="about_app_version">إصدار التطبيق</string>
     <string name="about_asset_credits">المصدر المفتوح والأصول</string>
@@ -938,6 +925,7 @@
     <string name="cd_close">إغلاق</string>
     <string name="cd_close_camera">إغلاق الكاميرا</string>
     <string name="cd_copy_entries">نسخ السجلات</string>
+    <string name="cd_make_recipe">تحويل إلى وصفة</string>
     <string name="cd_dismiss_paste">إغلاق اللصق</string>
     <string name="cd_edit_recipe">تعديل الوصفة</string>
     <string name="cd_edit_serving">تعديل الحصة</string>
@@ -1210,6 +1198,7 @@
     <string name="import_diary_empty">لا يحتوي هذا الملف على سجلات يوميات للاستيراد.</string>
     <string name="import_diary_failed">فشل الاستيراد: %1$s</string>
     <string name="import_diary_success_count">تم استيراد %1$d سجل طعام.</string>
+    <string name="import_food_you_replaces">يستبدل الإدخالات من استيراد سابق من Food You: %1$d. ستفقد تعديلاتك عليها.</string>
     <string name="import_diary_title">استيراد يوميات الطعام (JSON)</string>
     <string name="import_note">يُضاف إلى سجلك بالعناصر الغذائية الدقيقة للمرسل. لا تُضمَّن صورة.</string>
     <string name="import_sync_failed">فشل استيراد المزامنة: %1$s</string>
@@ -2637,12 +2626,6 @@
         <item>العشاء</item>
         <item>جدول</item>
     </string-array>
-    <string-array name="settings_search_kw_photo_note_prompt">
-        <item>صورة</item>
-        <item>سؤال</item>
-        <item>ملاحظة</item>
-        <item>وصف</item>
-    </string-array>
     <string-array name="settings_search_kw_meal_constituents">
         <item>المكونات</item>
         <item>المكوّنات</item>
@@ -2943,5 +2926,80 @@
     <string name="progress_sync_scale_reading">جارٍ القراءة من %1$s…</string>
     <string name="progress_sync_scale_done">تم استيراد %1$d وزنات جديدة</string>
     <string name="progress_sync_scale_failed">فشلت مزامنة الميزان: %1$s</string>
+    <string name="add_food_analyze_query">تحليل «%1$s» بالذكاء الاصطناعي</string>
+    <string name="cd_analyze_with_ai">تحليل بالذكاء الاصطناعي</string>
+    <string name="add_food_select">تحديد</string>
+    <string name="add_food_select_hint">انقر على الأطعمة لتحديدها.</string>
+    <string name="add_food_select_no_database">أطعمة قواعد البيانات تحتاج إلى التحقق من الحصة، لذا لا يمكنك تحديدها هنا.</string>
+    <string name="add_food_select_combine">دمج في وجبة واحدة</string>
+    <string name="add_food_select_failed">تعذّر تسجيل الأطعمة المحددة</string>
+    <string name="cd_log_water_amount">تسجيل %1$s من الماء</string>
+    <string name="water_logged">تم تسجيل %1$s من الماء</string>
+    <string name="entry_duplicated">تم تسجيل نسخة بتاريخ اليوم</string>
+    <string name="recipe_deleted">تم حذف الوصفة</string>
+    <string name="history_entry_deleted">تم حذف السجل</string>
+    <string name="photo_portion_label">تقدير الصورة</string>
+    <string name="photo_portion_cd">%1$s من الحصة المقدّرة</string>
+    <string name="meal_photos_note_hint">الكميات التقريبية هي الأكثر فائدة، مثل: بيضتان، ملعقة كبيرة من الزيت.</string>
+    <string name="settings_photo_express">التحليل فور التقاط الصورة</string>
+    <string name="settings_photo_express_footer">يتخطى شاشة الملاحظة لصور الكاميرا من «إضافة طعام» ومن اختصار الكاميرا. يُرسل النص المكتوب في حقل «إضافة طعام» كملاحظة. تظل صور المعرض والصور المشاركة تفتح شاشة الملاحظة.</string>
+    <string name="analysis_row_running">جارٍ التحليل</string>
+    <string name="analysis_row_running_more">جارٍ التحليل · %1$d في الانتظار</string>
+    <string name="analysis_row_waiting">يبدأ بعد التحليل الحالي</string>
+    <string name="analysis_row_more">%1$s · %2$d أخرى</string>
+    <string name="analysis_continue_in_background">متابعة في الخلفية</string>
+    <string name="analysis_keep_for_later">الاحتفاظ لوقت لاحق</string>
+    <string name="analysis_ready_snackbar">جاهز للمراجعة: %1$s</string>
+    <string name="analysis_review_action">مراجعة</string>
+    <string name="analysis_cancelled_snackbar">أُلغي التحليل وبقي في قائمة الانتظار.</string>
+    <string name="analysis_rerun_failed_snackbar">فشل التحليل الجديد. النتيجة السابقة ما زالت موجودة.</string>
+    <string name="analysis_not_saved">تعذّر حفظ التحليل. تحقق من مساحة التخزين الحرة، ثم حاول مرة أخرى.</string>
+    <string name="analysis_not_saved_input_kept">تبقى الصورة والملاحظة هنا حتى تعيد المحاولة أو تتجاهلهما.</string>
+    <string name="analysis_interrupted">أُغلق التطبيق قبل اكتمال التحليل.</string>
+    <string name="cd_cancel_analysis">إلغاء التحليل</string>
+    <string name="cd_discard_analysis_result">تجاهل النتيجة</string>
+    <string name="change_meal_title">تغيير الوجبة</string>
+    <string name="change_meal_used_before">مستخدم من قبل</string>
+    <string name="change_meal_empty">أضف مكونًا لتسجيل هذه الوجبة.</string>
+    <string name="change_meal_name_with">%1$s مع %2$s</string>
+    <string name="change_meal_name_without">%1$s بدون %2$s</string>
+    <string name="change_meal_ai_hint">موز بدل التوت</string>
+    <string name="change_meal_ai_apply">تغيير</string>
+    <string name="change_meal_ai_review">تحقق من المكونات، ثم انقر «تسجيل».</string>
+    <string name="cd_change_meal">تغيير قبل التسجيل</string>
+    <string name="cd_add_named_ingredient">إضافة %1$s</string>
+    <string name="cd_remove_named_ingredient">إزالة %1$s</string>
+    <string name="cd_amount_of_ingredient">الكمية: %1$s</string>
+    <string name="ingredient_picker_manual">إدخال يدوي</string>
+    <string name="saved_row_usual_now">معتاد في هذا الوقت</string>
+    <string name="cd_show_variants">إظهار التنويعات</string>
+    <string name="cd_hide_variants">إخفاء التنويعات</string>
+    <string name="edit_reprocess_photo_outdated">غيّرت المكونات، لذلك لن تُستخدم الصورة.</string>
+    <string name="action_duplicate">تكرار</string>
+    <string name="edit_copy_to_day">نسخ إلى يوم آخر</string>
+    <string name="camera_permission_denied_title">الوصول إلى الكاميرا غير مسموح</string>
+    <string name="camera_permission_denied_photo">اسمح بالوصول إلى الكاميرا في إعدادات التطبيق، أو اختر صورة من المعرض.</string>
+    <string name="camera_permission_denied_barcode">اسمح بالوصول إلى الكاميرا في إعدادات التطبيق لمسح الباركود.</string>
+    <string name="barcode_not_found_title">لم يُعثر على المنتج</string>
+    <string name="barcode_not_found_body">هذا الباركود غير موجود في Open Food Facts بعد. لا يزال بإمكانك تسجيل الطعام:</string>
+    <string name="barcode_scan_again">مسح مرة أخرى</string>
+    <string name="barcode_photograph_label">تصوير الملصق</string>
+    <string name="barcode_enter_manually">إدخال يدوي</string>
+    <plurals name="foods_logged">
+        <item quantity="zero">تم تسجيل %1$d طعام</item>
+        <item quantity="one">تم تسجيل %1$d طعام</item>
+        <item quantity="two">تم تسجيل %1$d طعام</item>
+        <item quantity="few">تم تسجيل %1$d أطعمة</item>
+        <item quantity="many">تم تسجيل %1$d طعامًا</item>
+        <item quantity="other">تم تسجيل %1$d طعام</item>
+    </plurals>
+    <plurals name="saved_row_more_variants">
+        <item quantity="zero">%1$d تنويعة أخرى</item>
+        <item quantity="one">%1$d تنويعة أخرى</item>
+        <item quantity="two">%1$d تنويعة أخرى</item>
+        <item quantity="few">%1$d تنويعات أخرى</item>
+        <item quantity="many">%1$d تنويعة أخرى</item>
+        <item quantity="other">%1$d تنويعة أخرى</item>
+    </plurals>
     <string name="paste_busy">جارٍ اللصق…</string>
-    </resources>
+</resources>

@@ -664,7 +664,6 @@ bilirsən?</string>
     <string name="queue_run_with">Bununla işə sal…</string>
     <string name="queue_last_attempt">Son cəhd: %1$s · %2$s</string>
     <string name="queue_run_with_direct_note">«%1$s» birbaşa istifadə olundu — ehtiyat profil atlandı.</string>
-    <string name="queue_run_refused_busy">Başqa bir təhlil artıq işləyir. Bitməsini gözləyin, sonra qeydi yenidən işə salın.</string>
     <string name="widget_all_metrics_label">Chompass Bu gün</string>
     <string name="widget_all_metrics_description">Bu günün kalorilərini, zülalını, karbohidratını və yağını bir vidcetdə gör.</string>
     <string name="settings_needs_health_connect">Health Connect tələb olunur</string>
@@ -746,17 +745,7 @@ bilirsən?</string>
     <string name="manual_active_subtitle">Gəzinti, sürmə və ya məşqdən yanan kaloriləri əlavə et. «Aktiv yanmanı büdcəyə əlavə et» aktiv olanda bu günkü büdcəni genişləndirir.</string>
     <string name="manual_active_title">Aktiv yanmanı qeyd et</string>
     <string name="meal_photos_add_label">Etiket əlavə et</string>
-    <string name="meal_photos_confirm_back">Redaktəyə davam et</string>
-    <string name="meal_photos_confirm_continue">Yenə də təhlil et</string>
-    <string name="meal_photos_confirm_no_note">Hələ qeyd yoxdur. Miqdar və ya təsvir olmadan AI təxminləri daha az dəqiqdir. Yenə də davam edilsin?</string>
-    <string name="meal_photos_confirm_one_photo">Yalnız bir foto. İkinci çəkiliş (başqa bucaq və ya qidalanma etiketi) tez-tez kömək edir. Bir foto ilə davam edilsin?</string>
-    <string name="meal_photos_confirm_sparse">Qeyd yoxdur və yalnız bir foto. Daha yaxşı təxmin üçün məsləhət və ya etiket fotosu əlavə et, yaxud davam et.</string>
-    <string name="meal_photos_confirm_title">İndi təhlil edilsin?</string>
-    <string name="meal_photos_dont_ask_note">Qeyd soruşulmasın</string>
     <string name="meal_photos_note_section">Bu nədir?</string>
-    <string name="meal_photos_skip_note">Qeydi keç və təhlil et</string>
-    <string name="meal_photos_subtitle">Qısa qeyd və istəyə bağlı ikinci foto (məs. qidalanma etiketi) əlavə et, sonra Təhlil et düyməsinə toxun. AI yalnız təsdiqlədikdən sonra başlayır.</string>
-    <string name="meal_photos_subtitle_note_optional">İstəsən başqa foto və ya məsləhət əlavə et, sonra Təhlil et. AI yalnız təsdiqlədikdən sonra başlayır.</string>
     <string name="meal_photos_title">Təhlil etmədən əvvəl</string>
     <string name="on_device_model_accuracy_notice">Bu modellər bulud AI qədər dəqiq deyil. Yanlış kalori, buraxılmış elementlər və ya zəif foto oxunuşu gözlə, xüsusilə kiçik E2B modeli ilə. Etibarlı qeyd üçün bulud provayderləri tövsiyə olunan standartdır.</string>
     <string name="on_device_model_device_notice">Pixel 9a (GrapheneOS) üzərində sınaqdan keçib. Digər cihazlar, xüsusilə aşağı səviyyəli və ya Tensor olmayan avadanlıq, hələ yoxlanmayıb və daha yavaş və ya dəstəklənməyə bilər; orada bulud provayderi daha etibarlıdır.</string>
@@ -793,8 +782,6 @@ bilirsən?</string>
     <string name="settings_offline_index_wifi_only">Yalnız Wi-Fi ilə yüklə</string>
     <string name="settings_offline_index_wifi_only_desc">Bunu söndürmədiyiniz halda bağlama yükləmələri limitsiz şəbəkəni gözləyir.</string>
     <string name="settings_offline_index_license_footer">Bağlama məlumatları: Open Food Facts (Açıq Baza Lisenziyası) və USDA FoodData Central (ictimai mülkiyyət). Bağlamalar bu layihənin buraxılış səhifəsindən bir dəfə yüklənir; skanlar heç bir yerə yeni sorğu göndərmir. Yüklənmiş bağlamanı silmək üçün ona toxun.</string>
-    <string name="settings_photo_note_prompt">Foto qeydi soruş</string>
-    <string name="settings_photo_note_prompt_footer">Aktiv olanda foto qeydi Təhlil etmədən əvvəl qeyd sahəsini vurğulayır. Qeyd olmadan da təsdiqləyib davam edə bilərsən.</string>
     <string name="settings_progress_default_range">Tərəqqi standart aralığı</string>
     <string name="about_app_version">Tətbiq versiyası</string>
     <string name="about_asset_credits">Açıq mənbə və resurslar</string>
@@ -926,6 +913,7 @@ bilirsən?</string>
     <string name="cd_close">Bağla</string>
     <string name="cd_close_camera">Kameranı bağla</string>
     <string name="cd_copy_entries">Qeydləri kopyala</string>
+    <string name="cd_make_recipe">Reseptə çevir</string>
     <string name="cd_dismiss_paste">Yapışdırmanı bağla</string>
     <string name="cd_edit_recipe">Resepti redaktə et</string>
     <string name="cd_edit_serving">Porsiyanı redaktə et</string>
@@ -1195,6 +1183,7 @@ bilirsən?</string>
     <string name="import_diary_empty">Bu faylda idxal üçün gündəlik qeydi yoxdur.</string>
     <string name="import_diary_failed">İdxal alınmadı: %1$s</string>
     <string name="import_diary_success_count">%1$d yemək qeydi idxal edildi.</string>
+    <string name="import_food_you_replaces">Əvvəlki Food You idxalındakı qeydləri əvəz edir: %1$d. Onlarda etdiyiniz dəyişikliklər itəcək.</string>
     <string name="import_diary_title">Yemək gündəliyini idxal et (JSON)</string>
     <string name="import_note">Göndərənin dəqiq qida dəyərləri ilə jurnalına əlavə olunur. Şəkil daxil deyil.</string>
     <string name="import_sync_failed">Sinxronizasiya idxalı alınmadı: %1$s</string>
@@ -2586,12 +2575,6 @@ makrolar yeni kalori cəminə uyğun yenidən tarazlaşdırılır</string>
         <item>şam yeməyi</item>
         <item>cədvəl</item>
     </string-array>
-    <string-array name="settings_search_kw_photo_note_prompt">
-        <item>foto</item>
-        <item>soruş</item>
-        <item>qeyd</item>
-        <item>təsvir et</item>
-    </string-array>
     <string-array name="settings_search_kw_meal_constituents">
         <item>inqrediyentlər</item>
         <item>komponentlər</item>
@@ -2892,5 +2875,72 @@ makrolar yeni kalori cəminə uyğun yenidən tarazlaşdırılır</string>
     <string name="progress_sync_scale_reading">%1$s cihazından oxunur…</string>
     <string name="progress_sync_scale_done">%1$d yeni çəki verişi idxal edildi</string>
     <string name="progress_sync_scale_failed">Tərəzi sinxronizasiyası alınmadı: %1$s</string>
+    <string name="add_food_analyze_query">«%1$s» AI ilə təhlil et</string>
+    <string name="cd_analyze_with_ai">AI ilə təhlil et</string>
+    <string name="add_food_select">Seç</string>
+    <string name="add_food_select_hint">Seçmək üçün yeməklərə toxun.</string>
+    <string name="add_food_select_no_database">Bazadakı qidaların porsiyası yoxlanmalıdır, ona görə onları burada seçə bilməzsən.</string>
+    <string name="add_food_select_combine">Bir yeməkdə birləşdir</string>
+    <string name="add_food_select_failed">Seçilmiş yeməkləri qeyd etmək alınmadı</string>
+    <string name="cd_log_water_amount">%1$s su qeyd et</string>
+    <string name="water_logged">%1$s su qeyd edildi</string>
+    <string name="entry_duplicated">Surəti bu günə qeyd edildi</string>
+    <string name="recipe_deleted">Resept silindi</string>
+    <string name="history_entry_deleted">Qeyd silindi</string>
+    <string name="photo_portion_label">Fotoya görə təxmin</string>
+    <string name="photo_portion_cd">Təxmin edilən porsiyanın payı: %1$s</string>
+    <string name="meal_photos_note_hint">Ən çox təxmini miqdarlar kömək edir, məs. 2 yumurta, 1 xörək qaşığı yağ.</string>
+    <string name="settings_photo_express">Foto çəkən kimi təhlil et</string>
+    <string name="settings_photo_express_footer">«Yemək əlavə et» bölməsindən və Kamera qısayolundan çəkilən fotolar üçün qeyd ekranını ötürür. «Yemək əlavə et» sahəsindəki mətn qeyd kimi göndərilir. Qalereyadan seçilən və paylaşılan fotolar yenə qeyd ekranını açır.</string>
+    <string name="analysis_row_running">Təhlil edilir</string>
+    <string name="analysis_row_running_more">Təhlil edilir · %1$d gözləyir</string>
+    <string name="analysis_row_waiting">Cari analizdən sonra başlayacaq</string>
+    <string name="analysis_row_more">%1$s · daha %2$d</string>
+    <string name="analysis_continue_in_background">Fonda davam et</string>
+    <string name="analysis_keep_for_later">Sonraya saxla</string>
+    <string name="analysis_ready_snackbar">Yoxlamağa hazırdır: %1$s</string>
+    <string name="analysis_review_action">Yoxla</string>
+    <string name="analysis_cancelled_snackbar">Analiz ləğv edildi. Növbədə qalır.</string>
+    <string name="analysis_rerun_failed_snackbar">Yeni analiz alınmadı. Əvvəlki nəticə yerindədir.</string>
+    <string name="analysis_not_saved">Analizi saxlamaq alınmadı. Boş yaddaşı yoxla, sonra yenidən cəhd et.</string>
+    <string name="analysis_not_saved_input_kept">Yenidən cəhd edənə və ya imtina edənə qədər foto və qeyd burada qalır.</string>
+    <string name="analysis_interrupted">Tətbiq analiz bitməmiş bağlandı.</string>
+    <string name="cd_cancel_analysis">Analizi ləğv et</string>
+    <string name="cd_discard_analysis_result">Nəticədən imtina et</string>
+    <string name="change_meal_title">Yeməyi dəyiş</string>
+    <string name="change_meal_used_before">Əvvəl istifadə edilib</string>
+    <string name="change_meal_empty">Bu yeməyi qeyd etmək üçün inqrediyent əlavə et.</string>
+    <string name="change_meal_name_with">%1$s + %2$s</string>
+    <string name="change_meal_name_without">%1$s (%2$s olmadan)</string>
+    <string name="change_meal_ai_hint">Giləmeyvə əvəzinə banan</string>
+    <string name="change_meal_ai_apply">Dəyiş</string>
+    <string name="change_meal_ai_review">İnqrediyentləri yoxla, sonra Qeyd Et düyməsinə toxun.</string>
+    <string name="cd_change_meal">Qeyd etməzdən əvvəl dəyiş</string>
+    <string name="cd_add_named_ingredient">Əlavə et: %1$s</string>
+    <string name="cd_remove_named_ingredient">Sil: %1$s</string>
+    <string name="cd_amount_of_ingredient">Miqdar: %1$s</string>
+    <string name="ingredient_picker_manual">Əl ilə daxil et</string>
+    <string name="saved_row_usual_now">Adətən bu vaxt yeyilir</string>
+    <string name="cd_show_variants">Variantları göstər</string>
+    <string name="cd_hide_variants">Variantları gizlət</string>
+    <string name="edit_reprocess_photo_outdated">İnqrediyentləri dəyişmisən, ona görə foto istifadə edilmir.</string>
+    <string name="action_duplicate">Dublikat yarat</string>
+    <string name="edit_copy_to_day">Başqa günə kopyala</string>
+    <string name="camera_permission_denied_title">Kameraya giriş bağlıdır</string>
+    <string name="camera_permission_denied_photo">Tətbiq parametrlərində kameraya icazə ver və ya qalereyadan foto seç.</string>
+    <string name="camera_permission_denied_barcode">Barkodları skan etmək üçün tətbiq parametrlərində kameraya icazə ver.</string>
+    <string name="barcode_not_found_title">Məhsul tapılmadı</string>
+    <string name="barcode_not_found_body">Bu barkod hələ Open Food Facts bazasında yoxdur. Yeməyi yenə də qeyd edə bilərsən:</string>
+    <string name="barcode_scan_again">Yenidən skan et</string>
+    <string name="barcode_photograph_label">Etiketin fotosunu çək</string>
+    <string name="barcode_enter_manually">Əl ilə daxil et</string>
+    <plurals name="foods_logged">
+        <item quantity="one">%1$d yemək qeyd edildi</item>
+        <item quantity="other">%1$d yemək qeyd edildi</item>
+    </plurals>
+    <plurals name="saved_row_more_variants">
+        <item quantity="one">Daha %1$d variant</item>
+        <item quantity="other">Daha %1$d variant</item>
+    </plurals>
     <string name="paste_busy">Yapışdırılır…</string>
-    </resources>
+</resources>

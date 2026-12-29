@@ -16,6 +16,16 @@ Contributor credits: an entry that ships someone's pull request names them as `b
 
 ## [Unreleased]
 
+## [6.7.0] - 2026-12-29
+
+### Upstream changes
+
+- Change saved meals before logging, combine or log multiple foods, and turn diary entries into recipes.
+- Photo estimates now have portion shortcuts and can run in the background. Camera photos can optionally be analyzed immediately.
+- Log water from Home, copy or delete entries with Undo, and choose another entry method when a barcode is not found.
+- Fixed Food You imports, planned-meal sync, ingredient totals and lost photos or notes during analysis.
+- Improved AI corrections, cancellation, ingredient search and entry review.
+
 ## [6.6.4] - 2026-12-29
 
 ### Upstream changes

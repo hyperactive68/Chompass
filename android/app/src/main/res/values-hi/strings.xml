@@ -674,7 +674,6 @@
     <string name="queue_run_with">इसके साथ चलाएँ…</string>
     <string name="queue_last_attempt">आख़िरी कोशिश: %1$s · %2$s</string>
     <string name="queue_run_with_direct_note">%1$s को सीधे उपयोग किया गया — फ़ॉलबैक प्रोफ़ाइल छोड़ दिया गया।</string>
-    <string name="queue_run_refused_busy">एक और विश्लेषण पहले से चल रहा है। इसके पूरा होने का इंतज़ार करें, फिर प्रविष्टि को फिर से चलाएँ।</string>
     <string name="widget_all_metrics_label">Chompass आज</string>
     <string name="widget_all_metrics_description">आज की कैलोरी, प्रोटीन, कार्ब्स और फैट एक ही विजेट में देखें।</string>
     <string name="settings_needs_health_connect">Health Connect ज़रूरी है</string>
@@ -756,17 +755,7 @@
     <string name="manual_active_subtitle">चलने, सवारी या वर्कआउट से जली कैलोरी जोड़ें। "सक्रिय बर्न बजट में जोड़ें" चालू होने पर ये आज का बजट बढ़ाती हैं।</string>
     <string name="manual_active_title">सक्रिय बर्न लॉग करें</string>
     <string name="meal_photos_add_label">लेबल जोड़ें</string>
-    <string name="meal_photos_confirm_back">संपादन जारी रखें</string>
-    <string name="meal_photos_confirm_continue">फिर भी विश्लेषण करें</string>
-    <string name="meal_photos_confirm_no_note">अभी कोई नोट नहीं। मात्रा या विवरण के बिना AI अनुमान कम सटीक होते हैं। फिर भी जारी रखें?</string>
-    <string name="meal_photos_confirm_one_photo">केवल एक फ़ोटो। दूसरी शॉट (दूसरा कोण या पोषण लेबल) अक्सर मदद करती है। एक फ़ोटो से जारी रखें?</string>
-    <string name="meal_photos_confirm_sparse">नोट नहीं और केवल एक फ़ोटो। बेहतर अनुमान के लिए सुझाव या लेबल फ़ोटो जोड़ें, या फिर भी जारी रखें।</string>
-    <string name="meal_photos_confirm_title">अभी विश्लेषण करें?</string>
-    <string name="meal_photos_dont_ask_note">नोट फिर न पूछें</string>
     <string name="meal_photos_note_section">यह क्या है?</string>
-    <string name="meal_photos_skip_note">नोट छोड़ें और विश्लेषण करें</string>
-    <string name="meal_photos_subtitle">संक्षिप्त नोट और वैकल्पिक दूसरी फ़ोटो (जैसे पोषण लेबल) जोड़ें, फिर विश्लेषण पर टैप करें। AI केवल पुष्टि के बाद शुरू होता है।</string>
-    <string name="meal_photos_subtitle_note_optional">चाहें तो और फ़ोटो या सुझाव जोड़ें, फिर विश्लेषण। AI केवल पुष्टि के बाद शुरू होता है।</string>
     <string name="meal_photos_title">विश्लेषण से पहले</string>
     <string name="on_device_model_accuracy_notice">ये मॉडल क्लाउड AI जितने सटीक नहीं हैं। गलत कैलोरी, छूटे आइटम या कमज़ोर फ़ोटो रीड की उम्मीद करें, खासकर छोटे E2B मॉडल से। विश्वसनीय लॉगिंग के लिए क्लाउड प्रदाता अनुशंसित डिफ़ॉल्ट हैं।</string>
     <string name="on_device_model_device_notice">Pixel 9a (GrapheneOS) पर परीक्षित। अन्य डिवाइस, खासकर निचले-स्तर या गैर-Tensor हार्डवेयर, अभी सत्यापित नहीं और धीमे या असमर्थित हो सकते हैं; वहाँ क्लाउड प्रदाता सुरक्षित विकल्प है।</string>
@@ -803,8 +792,6 @@
     <string name="settings_offline_index_wifi_only">केवल Wi-Fi पर डाउनलोड करें</string>
     <string name="settings_offline_index_wifi_only_desc">इसे बंद करने तक पैक डाउनलोड असीमित कनेक्शन की प्रतीक्षा करते हैं।</string>
     <string name="settings_offline_index_license_footer">पैक डेटा: Open Food Facts (ओपन डेटाबेस लाइसेंस) और USDA FoodData Central (सार्वजनिक डोमेन)। पैक इस परियोजना के रिलीज़ पृष्ठ से एक बार डाउनलोड होते हैं; स्कैन कहीं नया क्वेरी नहीं करते। हटाने के लिए डाउनलोड किए पैक पर टैप करें।</string>
-    <string name="settings_photo_note_prompt">फ़ोटो नोट पूछें</string>
-    <string name="settings_photo_note_prompt_footer">चालू होने पर फ़ोटो एंट्री विश्लेषण से पहले नोट फ़ील्ड हाइलाइट करती है। बिना नोट के भी पुष्टि और जारी रख सकते हैं।</string>
     <string name="settings_progress_default_range">प्रगति डिफ़ॉल्ट रेंज</string>
     <string name="about_app_version">ऐप संस्करण</string>
     <string name="about_asset_credits">ओपन सोर्स और संसाधन</string>
@@ -934,6 +921,7 @@
     <string name="cd_close">बंद करें</string>
     <string name="cd_close_camera">कैमरा बंद करें</string>
     <string name="cd_copy_entries">प्रविष्टियां कॉपी करें</string>
+    <string name="cd_make_recipe">इससे रेसिपी बनाएं</string>
     <string name="cd_dismiss_paste">पेस्ट बंद करें</string>
     <string name="cd_edit_recipe">रेसिपी संपादित करें</string>
     <string name="cd_edit_serving">सर्विंग संपादित करें</string>
@@ -1202,6 +1190,7 @@
     <string name="import_diary_empty">इस फ़ाइल में आयात करने के लिए कोई डायरी प्रविष्टि नहीं है।</string>
     <string name="import_diary_failed">आयात विफल: %1$s</string>
     <string name="import_diary_success_count">%1$d खाद्य प्रविष्टियां आयात हुईं।</string>
+    <string name="import_food_you_replaces">पिछले Food You आयात की प्रविष्टियाँ बदली जाएँगी: %1$d. उनमें किए गए आपके बदलाव मिट जाएँगे।</string>
     <string name="import_diary_title">खाद्य डायरी आयात करें (JSON)</string>
     <string name="import_note">प्रेषक के सटीक पोषक तत्वों के साथ आपके लॉग में जोड़ा जाता है। कोई फोटो शामिल नहीं।</string>
     <string name="import_sync_failed">सिंक आयात विफल: %1$s</string>
@@ -2585,12 +2574,6 @@
         <item>रात का भोजन</item>
         <item>शेड्यूल</item>
     </string-array>
-    <string-array name="settings_search_kw_photo_note_prompt">
-        <item>फ़ोटो</item>
-        <item>पूछें</item>
-        <item>नोट</item>
-        <item>वर्णन</item>
-    </string-array>
     <string-array name="settings_search_kw_meal_constituents">
         <item>सामग्री</item>
         <item>घटक</item>
@@ -2891,5 +2874,72 @@
     <string name="progress_sync_scale_reading">%1$s से पढ़ा जा रहा है…</string>
     <string name="progress_sync_scale_done">%1$d नई वज़न माप आयात की गईं</string>
     <string name="progress_sync_scale_failed">स्केल सिंक विफल: %1$s</string>
+    <string name="add_food_analyze_query">AI से “%1$s” का विश्लेषण करें</string>
+    <string name="cd_analyze_with_ai">AI से विश्लेषण करें</string>
+    <string name="add_food_select">चुनें</string>
+    <string name="add_food_select_hint">चुनने के लिए खाद्य पदार्थों पर टैप करें।</string>
+    <string name="add_food_select_no_database">डेटाबेस के खाद्य पदार्थों की मात्रा पहले जाँचनी होती है, इसलिए उन्हें यहाँ नहीं चुना जा सकता।</string>
+    <string name="add_food_select_combine">एक भोजन में मिलाएँ</string>
+    <string name="add_food_select_failed">चुने गए खाद्य पदार्थ लॉग नहीं हो सके</string>
+    <string name="cd_log_water_amount">%1$s पानी लॉग करें</string>
+    <string name="water_logged">%1$s पानी लॉग किया गया</string>
+    <string name="entry_duplicated">कॉपी आज के लिए लॉग की गई</string>
+    <string name="recipe_deleted">रेसिपी हटाई गई</string>
+    <string name="history_entry_deleted">प्रविष्टि हटाई गई</string>
+    <string name="photo_portion_label">फ़ोटो से अनुमान</string>
+    <string name="photo_portion_cd">अनुमानित मात्रा का %1$s</string>
+    <string name="meal_photos_note_hint">मोटी-मोटी मात्रा सबसे ज़्यादा मदद करती है, जैसे 2 अंडे, 1 बड़ा चम्मच तेल।</string>
+    <string name="settings_photo_express">फ़ोटो लेते ही विश्लेषण करें</string>
+    <string name="settings_photo_express_footer">“भोजन जोड़ें” और कैमरा शॉर्टकट से ली गई फ़ोटो के लिए नोट स्क्रीन नहीं दिखती। “भोजन जोड़ें” के फ़ील्ड में लिखा टेक्स्ट नोट के रूप में भेजा जाता है। गैलरी और साझा की गई फ़ोटो के लिए नोट स्क्रीन पहले की तरह खुलती है।</string>
+    <string name="analysis_row_running">विश्लेषण हो रहा है</string>
+    <string name="analysis_row_running_more">विश्लेषण हो रहा है · %1$d प्रतीक्षा में</string>
+    <string name="analysis_row_waiting">मौजूदा विश्लेषण के बाद शुरू होगा</string>
+    <string name="analysis_row_more">%1$s · %2$d और</string>
+    <string name="analysis_continue_in_background">बैकग्राउंड में जारी रखें</string>
+    <string name="analysis_keep_for_later">बाद के लिए रखें</string>
+    <string name="analysis_ready_snackbar">समीक्षा के लिए तैयार: %1$s</string>
+    <string name="analysis_review_action">समीक्षा करें</string>
+    <string name="analysis_cancelled_snackbar">विश्लेषण रद्द किया गया। यह कतार में रहेगा।</string>
+    <string name="analysis_rerun_failed_snackbar">नया विश्लेषण असफल रहा। पिछला परिणाम अब भी मौजूद है।</string>
+    <string name="analysis_not_saved">विश्लेषण सहेजा नहीं जा सका। खाली स्टोरेज जाँचें, फिर दोबारा कोशिश करें।</string>
+    <string name="analysis_not_saved_input_kept">जब तक आप दोबारा कोशिश नहीं करते या इन्हें छोड़ नहीं देते, फ़ोटो और नोट यहीं रहेंगे।</string>
+    <string name="analysis_interrupted">विश्लेषण पूरा होने से पहले ऐप बंद हो गया।</string>
+    <string name="cd_cancel_analysis">विश्लेषण रद्द करें</string>
+    <string name="cd_discard_analysis_result">परिणाम छोड़ दें</string>
+    <string name="change_meal_title">भोजन बदलें</string>
+    <string name="change_meal_used_before">पहले इस्तेमाल किया गया</string>
+    <string name="change_meal_empty">यह भोजन लॉग करने के लिए कोई सामग्री जोड़ें।</string>
+    <string name="change_meal_name_with">%1$s + %2$s</string>
+    <string name="change_meal_name_without">%1$s (बिना: %2$s)</string>
+    <string name="change_meal_ai_hint">बेरी की जगह केला</string>
+    <string name="change_meal_ai_apply">बदलें</string>
+    <string name="change_meal_ai_review">सामग्री जाँचें, फिर “लॉग” पर टैप करें।</string>
+    <string name="cd_change_meal">लॉग करने से पहले बदलें</string>
+    <string name="cd_add_named_ingredient">जोड़ें: %1$s</string>
+    <string name="cd_remove_named_ingredient">हटाएँ: %1$s</string>
+    <string name="cd_amount_of_ingredient">मात्रा: %1$s</string>
+    <string name="ingredient_picker_manual">मैन्युअल रूप से दर्ज करें</string>
+    <string name="saved_row_usual_now">अक्सर इस समय</string>
+    <string name="cd_show_variants">वैरिएंट दिखाएँ</string>
+    <string name="cd_hide_variants">वैरिएंट छिपाएँ</string>
+    <string name="edit_reprocess_photo_outdated">आपने सामग्री बदली है, इसलिए फ़ोटो का उपयोग नहीं होगा।</string>
+    <string name="action_duplicate">डुप्लिकेट करें</string>
+    <string name="edit_copy_to_day">दूसरे दिन पर कॉपी करें</string>
+    <string name="camera_permission_denied_title">कैमरे का एक्सेस बंद है</string>
+    <string name="camera_permission_denied_photo">ऐप सेटिंग में कैमरे का एक्सेस दें या अपनी गैलरी से फ़ोटो चुनें।</string>
+    <string name="camera_permission_denied_barcode">बारकोड स्कैन करने के लिए ऐप सेटिंग में कैमरे का एक्सेस दें।</string>
+    <string name="barcode_not_found_title">उत्पाद नहीं मिला</string>
+    <string name="barcode_not_found_body">यह बारकोड अभी Open Food Facts में नहीं है। आप फिर भी यह भोजन लॉग कर सकते हैं:</string>
+    <string name="barcode_scan_again">फिर से स्कैन करें</string>
+    <string name="barcode_photograph_label">लेबल की फ़ोटो लें</string>
+    <string name="barcode_enter_manually">मैन्युअल रूप से दर्ज करें</string>
+    <plurals name="foods_logged">
+        <item quantity="one">%1$d खाद्य पदार्थ लॉग किया गया</item>
+        <item quantity="other">%1$d खाद्य पदार्थ लॉग किए गए</item>
+    </plurals>
+    <plurals name="saved_row_more_variants">
+        <item quantity="one">%1$d और वैरिएंट</item>
+        <item quantity="other">%1$d और वैरिएंट</item>
+    </plurals>
     <string name="paste_busy">पेस्ट हो रहा है…</string>
-    </resources>
+</resources>

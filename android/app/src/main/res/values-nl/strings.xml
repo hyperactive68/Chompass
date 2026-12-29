@@ -311,6 +311,8 @@
 
     <!-- Food sheets shared primitives -->
     <string name="sheet_food_details">Voedingsdetails</string>
+    <string name="photo_portion_label">Fotoschatting</string>
+    <string name="photo_portion_cd">%1$s van de geschatte portie</string>
     <string name="sheet_serving">Portie</string>
     <string name="sheet_nutrition">Voeding</string>
     <string name="sheet_meal">Maaltijd</string>
@@ -355,6 +357,26 @@
     <string name="saved_meals_no_logs">Nog geen voedsel geregistreerd</string>
     <string name="saved_meals_no_favorites">Nog geen favorieten\nVeeg naar rechts op een gerecht om het toe te voegen</string>
     <string name="saved_meals_count_format">%1$d× geregistreerd</string>
+    <string name="change_meal_title">Maaltijd wijzigen</string>
+    <string name="change_meal_used_before">Eerder gebruikt</string>
+    <string name="change_meal_empty">Voeg een ingrediënt toe om deze maaltijd te loggen.</string>
+    <string name="change_meal_name_with">%1$s met %2$s</string>
+    <string name="change_meal_name_without">%1$s zonder %2$s</string>
+    <string name="change_meal_ai_hint">Banaan in plaats van bessen</string>
+    <string name="change_meal_ai_apply">Wijzigen</string>
+    <string name="change_meal_ai_review">Controleer de ingrediënten en tik op Loggen.</string>
+    <string name="cd_change_meal">Wijzigen vóór het loggen</string>
+    <string name="cd_add_named_ingredient">%1$s toevoegen</string>
+    <string name="cd_remove_named_ingredient">%1$s verwijderen</string>
+    <string name="cd_amount_of_ingredient">Hoeveelheid %1$s</string>
+    <string name="ingredient_picker_manual">Handmatig invoeren</string>
+    <string name="saved_row_usual_now">Gebruikelijk rond deze tijd</string>
+    <string name="cd_show_variants">Varianten tonen</string>
+    <string name="cd_hide_variants">Varianten verbergen</string>
+    <plurals name="saved_row_more_variants">
+        <item quantity="one">Nog %1$d variant</item>
+        <item quantity="other">Nog %1$d varianten</item>
+    </plurals>
     <string name="saved_meals_remove_favorite">Favoriet verwijderen</string>
     <string name="saved_meals_move_up">Omhoog</string>
     <string name="saved_meals_move_down">Omlaag</string>
@@ -642,7 +664,6 @@
     <string name="queue_run_with">Uitvoeren met…</string>
     <string name="queue_last_attempt">Laatst geprobeerd: %1$s · %2$s</string>
     <string name="queue_run_with_direct_note">„%1$s“ werd rechtstreeks gebruikt — het reserveprofiel werd overgeslagen.</string>
-    <string name="queue_run_refused_busy">Er wordt al een andere analyse uitgevoerd. Wacht tot die klaar is en voer de invoer opnieuw uit.</string>
     <string name="widget_all_metrics_label">Chompass Vandaag</string>
     <string name="widget_all_metrics_description">Bekijk de calorieën, eiwitten, koolhydraten en vetten van vandaag in één widget.</string>
     <string name="settings_needs_health_connect">Vereist Health Connect</string>
@@ -724,17 +745,10 @@
     <string name="manual_active_subtitle">Voeg verbrande calorieën van een wandeling, rit of workout toe. Ze vergroten het budget van vandaag wanneer „Actieve verbranding toevoegen“ aan staat.</string>
     <string name="manual_active_title">Actieve verbranding loggen</string>
     <string name="meal_photos_add_label">Etiket toevoegen</string>
-    <string name="meal_photos_confirm_back">Verder bewerken</string>
-    <string name="meal_photos_confirm_continue">Toch analyseren</string>
-    <string name="meal_photos_confirm_no_note">Nog geen notitie. AI-schattingen zijn minder nauwkeurig zonder hoeveelheden of beschrijving. Toch doorgaan?</string>
-    <string name="meal_photos_confirm_one_photo">Slechts één foto. Een tweede (andere hoek of voedingswaardenetiket) helpt vaak. Doorgaan met één foto?</string>
-    <string name="meal_photos_confirm_sparse">Geen notitie en slechts één foto. Voeg een tip of etiketfoto toe voor een betere schatting, of ga toch door?</string>
-    <string name="meal_photos_confirm_title">Nu analyseren?</string>
-    <string name="meal_photos_dont_ask_note">Niet meer om een notitie vragen</string>
     <string name="meal_photos_note_section">Wat is dit?</string>
-    <string name="meal_photos_skip_note">Notitie overslaan &amp; analyseren</string>
-    <string name="meal_photos_subtitle">Voeg een korte notitie en optioneel een tweede foto toe (bijv. voedingswaardenetiket), tik dan op Analyseren. AI start pas na je bevestiging.</string>
-    <string name="meal_photos_subtitle_note_optional">Voeg desgewenst een extra foto of tip toe, daarna Analyseren. AI start pas na je bevestiging.</string>
+    <string name="meal_photos_note_hint">Globale hoeveelheden helpen het meest, bijv. 2 eieren, 1 el olie.</string>
+    <string name="settings_photo_express">Direct na het maken van een foto analyseren</string>
+    <string name="settings_photo_express_footer">Slaat het notitiescherm over bij camerafoto\'s via Voeding toevoegen en de snelkoppeling Camera. Tekst in het veld van Voeding toevoegen wordt als notitie verzonden. Foto\'s uit de galerij en gedeelde foto\'s openen nog steeds het notitiescherm.</string>
     <string name="meal_photos_title">Voor analyseren</string>
     <string name="on_device_model_accuracy_notice">Deze modellen zijn niet zo nauwkeurig als cloud-AI. Verwacht verkeerde calorieën, gemiste items of zwakke fotolezingen, vooral met het kleinere E2B-model. Cloudproviders blijven de aanbevolen standaard voor betrouwbaar loggen.</string>
     <string name="on_device_model_device_notice">Getest op Pixel 9a (GrapheneOS). Andere apparaten, vooral goedkopere of zonder Tensor-hardware, zijn nog niet gevalideerd en kunnen trager zijn of niet ondersteund worden; een cloudprovider is daar een veiliger standaard.</string>
@@ -759,8 +773,18 @@
     <string name="settings_gemini_google_search_footer">Indien ingeschakeld kan Gemini op het web zoeken wanneer dat helpt bij een prompt. Zoekopdrachten gaan naar Google. Google factureert dit aan je Gemini API-project. Bij Gemini 3-modellen telt elke uitgevoerde zoekopdracht mee voor gebruik; bij Gemini 2.5 en ouder wordt per prompt met zoeken gefactureerd.</string>
     <string name="settings_health_unavailable_platform">Health Connect is niet beschikbaar voor apps op dit apparaat. Vanaf Android 14 is het een systeemmodule. Als Instellingen Health Connect toont maar Chompass geen verbinding kan maken, stelt je ROM de Health Connect-service mogelijk niet bloot (gebruikelijk bij sommige de-Googled builds). Chompass vereist geen Play Store of sandboxed Play. Gebruik in plaats daarvan dagboek- en lichaamsgegevens-export/-import, of optioneel WebDAV.</string>
     <string name="settings_meal_constituents_footer_on_device">Niet beschikbaar voor on-device Gemma: ingrediëntenopsplitsing vereist een sterker model. Schakel over naar een cloudprovider om dit in te schakelen.</string>
-    <string name="settings_photo_note_prompt">Om fotonotitie vragen</string>
-    <string name="settings_photo_note_prompt_footer">Indien aan, markeert foto-invoer het notitieveld vóór Analyseren. Je kunt nog steeds bevestigen en doorgaan zonder notitie.</string>
+    <string name="settings_offline_index_section">Offline productgegevens</string>
+    <string name="settings_offline_pack_usda_name">USDA-merkproducten (GTIN)</string>
+    <string name="settings_offline_pack_usda_desc">Optionele download: barcode → naam, merk en calorieën van Amerikaanse verpakte voedingsmiddelen (USDA FoodData Central, publiek domein).</string>
+    <string name="settings_offline_pack_offde_name">Open Food Facts Duitsland</string>
+    <string name="settings_offline_pack_offde_desc">Optionele download: barcode → naam, merk en calorieën van producten die in Duitsland worden verkocht (Open Food Facts, ODbL).</string>
+    <string name="settings_offline_pack_download">Tik om te downloaden</string>
+    <string name="settings_offline_pack_downloading">Downloading %1$d%%</string>
+    <string name="settings_offline_pack_installed">v%1$s · %2$s MB</string>
+    <string name="settings_offline_pack_failed">Download mislukt — tik om opnieuw te proberen</string>
+    <string name="settings_offline_index_wifi_only">Alleen via wifi downloaden</string>
+    <string name="settings_offline_index_wifi_only_desc">Downloads wachten op een verbinding zonder datalimiet, tenzij je dit uitschakelt.</string>
+    <string name="settings_offline_index_license_footer">Pakketgegevens: Open Food Facts (Open Database Licentie) en USDA FoodData Central (publiek domein). Pakketten worden één keer gedownload van de releasepagina van dit project; scans vragen nergens anders. Tik op een gedownload pakket om het te verwijderen.</string>
     <string name="settings_progress_default_range">Standaardperiode voortgang</string>
     <string name="about_app_version">Appversie</string>
     <string name="about_asset_credits">Open source en assets</string>
@@ -811,6 +835,18 @@
     <string name="analysis_queue_hours_ago">%1$d u geleden</string>
     <string name="analysis_queue_days_ago">%1$d d geleden</string>
     <string name="analysis_queue_on_day">voor</string>
+    <string name="analysis_row_running">Wordt geanalyseerd</string>
+    <string name="analysis_row_running_more">Wordt geanalyseerd · %1$d in de wachtrij</string>
+    <string name="analysis_row_waiting">Start na de huidige analyse</string>
+    <string name="analysis_row_more">%1$s · nog %2$d</string>
+    <string name="analysis_continue_in_background">Doorgaan op de achtergrond</string>
+    <string name="analysis_keep_for_later">Bewaren voor later</string>
+    <string name="analysis_ready_snackbar">Klaar om te bekijken: %1$s</string>
+    <string name="analysis_review_action">Bekijken</string>
+    <string name="analysis_cancelled_snackbar">Analyse geannuleerd. Blijft in de wachtrij.</string>
+    <string name="analysis_interrupted">De app werd gesloten voordat de analyse klaar was.</string>
+    <string name="cd_cancel_analysis">Analyse annuleren</string>
+    <string name="cd_discard_analysis_result">Resultaat verwerpen</string>
     <string name="action_retry">Opnieuw</string>
     <string name="action_show">Toon</string>
     <string name="action_undo">Herstel</string>
@@ -866,8 +902,6 @@
     <string name="ai_provider_on_device">Op apparaat (privé)</string>
     <string name="ai_reasoning_effort_auto">Auto</string>
     <string name="ai_reasoning_effort_high">Hoog</string>
-    <string name="ai_reasoning_effort_xhigh">Extra hoog</string>
-    <string name="ai_reasoning_effort_max">Maximaal</string>
     <string name="ai_reasoning_effort_disabled">Uit (geen denken)</string>
     <string name="ai_reasoning_effort_low">Laag</string>
     <string name="ai_reasoning_effort_medium">Gemiddeld</string>
@@ -894,6 +928,7 @@
     <string name="cd_close">Sluiten</string>
     <string name="cd_close_camera">Camera sluiten</string>
     <string name="cd_copy_entries">Items kopiëren</string>
+    <string name="cd_make_recipe">Recept hiervan maken</string>
     <string name="cd_dismiss_paste">Plakken sluiten</string>
     <string name="cd_edit_recipe">Recept bewerken</string>
     <string name="cd_edit_serving">Portie bewerken</string>
@@ -901,6 +936,8 @@
     <string name="cd_hold_to_record">Ingedrukt houden om op te nemen, tikken om te vergrendelen</string>
     <string name="cd_log">Loggen</string>
     <string name="cd_log_water">Water loggen</string>
+    <string name="cd_log_water_amount">%1$s water loggen</string>
+    <string name="water_logged">%1$s water gelogd</string>
     <string name="cd_move_down">Naar beneden</string>
     <string name="cd_move_up">Naar boven</string>
     <string name="cd_new_recipe">Nieuw recept</string>
@@ -955,16 +992,21 @@
     <string name="edit_note_placeholder">Notitie (optioneel)</string>
     <string name="edit_note_section">Notitie</string>
     <string name="edit_reprocess">Corrigeren met AI</string>
+    <string name="action_duplicate">Dupliceren</string>
+    <string name="edit_copy_to_day">Naar andere dag kopiëren</string>
     <string name="edit_reprocess_diff_row">%1$s: %2$s → %3$s</string>
     <string name="edit_reprocess_diff_title">Wat is er veranderd</string>
     <string name="edit_reprocess_explain">AI herberekent naam, portie, calorieën en macro\'s op basis van je notitie. Bekijk de wijzigingen en tik op Opslaan.</string>
-    <string name="edit_reprocess_send_existing_macros">Macro’s meesturen naar AI</string>
+    <string name="edit_reprocess_photo_outdated">Je hebt de ingrediënten gewijzigd, dus de foto wordt niet gebruikt.</string>
     <string name="edit_reprocess_review_hint">Bekijk de bijgewerkte waarden hierboven en tik op Opslaan om ze te behouden.</string>
     <!-- Edit sheet: AI fill-missing modes -->
     <string name="edit_ai_mode_fill">Ontbrekende aanvullen</string>
     <string name="edit_ai_mode_reanalyze">Opnieuw analyseren</string>
     <string name="edit_ai_mode_recalculate">Opnieuw berekenen</string>
     <string name="edit_ai_missing_line">Ontbreekt: %1$s</string>
+    <string name="camera_permission_denied_title">Geen toegang tot de camera</string>
+    <string name="camera_permission_denied_photo">Sta cameratoegang toe in de app-instellingen of kies een foto uit je galerij.</string>
+    <string name="camera_permission_denied_barcode">Sta cameratoegang toe in de app-instellingen om barcodes te scannen.</string>
     <plurals name="edit_ai_missing_values">
         <item quantity="one">%1$d waarde ontbreekt</item>
         <item quantity="other">%1$d waarden ontbreken</item>
@@ -991,6 +1033,11 @@
     <string name="error_analysis_failed">Analyse mislukt</string>
     <string name="error_barcode_lookup_failed">Barcode-opzoeking mislukt</string>
     <string name="barcode_add_to_off">Toevoegen aan Open Food Facts</string>
+    <string name="barcode_not_found_title">Product niet gevonden</string>
+    <string name="barcode_not_found_body">Open Food Facts kent deze barcode nog niet. Je kunt het product toch loggen:</string>
+    <string name="barcode_scan_again">Opnieuw scannen</string>
+    <string name="barcode_photograph_label">Etiket fotograferen</string>
+    <string name="barcode_enter_manually">Handmatig invoeren</string>
     <string name="error_failed_input_missing">Opgeslagen invoer kon niet worden hersteld. Maak een nieuwe foto.</string>
     <string name="error_invalid_json">Ongeldige JSON</string>
     <string name="error_search_food_failed">Dit voedsel kon niet worden geladen. Probeer het opnieuw.</string>
@@ -1023,6 +1070,8 @@
     <string name="export_to">Naar</string>
     <string name="finish_onboarding_hint">Voltooi eerst de onboarding om deze maaltijd met je dagelijkse doelen te vergelijken.</string>
     <string name="food_search_placeholder">bijv. Griekse yoghurt, melk, kwark</string>
+    <string name="add_food_analyze_query">\"%1$s\" analyseren met AI</string>
+    <string name="cd_analyze_with_ai">Analyseren met AI</string>
     <string name="food_search_sheet_title">Voedingsdatabases doorzoeken</string>
     <string name="food_search_source_swiss">Zwitsers</string>
     <string name="frame_large">Groot</string>
@@ -1087,6 +1136,15 @@
     <string name="home_calories_goal_plus_active">Doel %1$s + %2$s actief</string>
     <string name="home_calories_left">%1$s over</string>
     <string name="home_calories_eaten_a11y">Gegeten %1$s</string>
+    <string name="home_a11y_prev_day">Vorige dag</string>
+    <string name="home_a11y_next_day">Volgende dag</string>
+    <string name="home_planned_caption">+%1$s gepland</string>
+    <string name="home_budget_legend_title">De caloriemeter aflezen</string>
+    <string name="home_budget_legend_eaten">Gegeten</string>
+    <string name="home_budget_legend_estimated_active">Geschat actief verbruik</string>
+    <string name="home_budget_legend_live_burn">Actief verbruik nu</string>
+    <string name="home_budget_legend_over_typical">Boven normaal</string>
+    <string name="home_macro_card_summary">%1$s kcal · %2$s Eiwit · %3$s Koolhydraten · %4$s Vet · %5$s Vezels</string>
     <string name="home_display_calorie_mode">Caloriemeter</string>
     <string name="home_display_group_calorie">Caloriemeter</string>
     <string name="home_display_calorie_mode_pointer">Modus van de caloriemeter</string>
@@ -1121,6 +1179,9 @@
     <string name="home_first_photo_saved">Eerste foto opgeslagen</string>
     <string name="home_food_log">Voedingslogboek</string>
     <string name="home_food_removed">Voedsel verwijderd</string>
+    <string name="entry_duplicated">Kopie vandaag gelogd</string>
+    <string name="recipe_deleted">Recept verwijderd</string>
+    <string name="history_entry_deleted">Item verwijderd</string>
     <string name="home_day_type_switched">Dagtype gewijzigd</string>
     <string name="home_menu_barcode">Barcode</string>
     <string name="home_menu_copy_from_day">Kopiëren van dag</string>
@@ -1155,27 +1216,12 @@
     <string name="import_diary_empty">Dit bestand bevat geen dagboekitems om te importeren.</string>
     <string name="import_diary_failed">Importeren mislukt: %1$s</string>
     <string name="import_diary_success_count">%1$d voedingsitems geïmporteerd.</string>
+    <string name="import_food_you_replaces">Vervangt items uit een eerdere Food You-import: %1$d. Je wijzigingen daarin gaan verloren.</string>
     <string name="import_diary_title">Voedingsdagboek importeren (JSON)</string>
     <string name="import_note">Wordt aan je logboek toegevoegd met de exacte voedingswaarden van de afzender. Geen foto inbegrepen.</string>
     <string name="import_sync_failed">Sync-import mislukt: %1$s</string>
     <string name="import_sync_success">Sync-document geïmporteerd.</string>
     <string name="import_sync_title">Sync-JSON importeren</string>
-    <string name="settings_google_drive_backup">Back-up naar Google Drive</string>
-    <string name="settings_google_drive_backup_desc">Log in met Google om de privé-back-up van deze app te synchroniseren. Chompass verwerkt nooit je Google-wachtwoord.</string>
-    <string name="settings_google_drive_backup_success">Back-up opgeslagen. Controleer de gekozen Google Drive-locatie.</string>
-    <string name="settings_google_drive_backup_cancelled">Back-up geannuleerd.</string>
-    <string name="settings_google_drive_backup_no_stream">De gekozen locatie kan niet worden beschreven.</string>
-    <string name="settings_google_drive_backup_failed">Google Drive-back-up opslaan mislukt: %1$s</string>
-    <string name="settings_google_drive_connect">Google Drive verbinden</string>
-    <string name="settings_google_drive_connected">Google Drive verbonden · Nu synchroniseren</string>
-    <string name="settings_google_drive_sync_on_food_log">Synchroniseren na eten loggen</string>
-    <string name="settings_google_drive_sync_on_food_log_desc">Upload de bijgewerkte back-up na elke maaltijd, wijziging of verwijdering wanneer geautoriseerd.</string>
-    <string name="settings_google_drive_auth_cancelled">Google Drive-verbinding geannuleerd.</string>
-    <string name="settings_google_drive_auth_failed">Google Drive-autorisatie mislukt. Probeer het opnieuw terwijl je online bent.</string>
-    <string name="settings_google_drive_syncing">Synchroniseren met Google Drive…</string>
-    <string name="settings_google_drive_sync_success">Google Drive-back-up gesynchroniseerd.</string>
-    <string name="settings_google_drive_sync_failed">Google Drive-synchronisatie mislukt: %1$s</string>
-    <string name="settings_google_drive_not_connected">Verbind Google Drive voordat je synchroniseert.</string>
     <string name="keto_carb_manual_hint">Handmatig doel wordt begrensd tussen 20 en 50 g/dag netto koolhydraten.</string>
     <string name="keto_carb_mode_adaptive">Adaptieve koolhydraten</string>
     <string name="keto_carb_mode_adaptive_subtitle">Aanbevolen op basis van je profiel en doel.</string>
@@ -1405,10 +1451,6 @@
     <string name="serving_unit_heuristics_reset">Terugzetten naar standaard</string>
     <string name="serving_unit_mode_ai_call">AI-bepaald</string>
     <string name="serving_unit_mode_ai_call_subtitle">Langzaamst, meest nauwkeurig. Vraagt de eenheid aan de AI-provider wanneer nodig.</string>
-    <string name="serving_unit_display_mode_ai_units">AI-eenheden</string>
-    <string name="serving_unit_display_mode_ai_units_subtitle">Toont de eenheid die de AI teruggeeft of afleidt, zoals kop, el of pinch.</string>
-    <string name="serving_unit_display_mode_metric">Grammen/ml</string>
-    <string name="serving_unit_display_mode_metric_subtitle">Toont de portie als gram, of ongeveer ml bij herkende vloeibare voeding. De AI-eenheid blijft intern behouden.</string>
     <string name="serving_unit_mode_grams_only">Alleen grammen</string>
     <string name="serving_unit_mode_grams_only_subtitle">Snelst. Items blijven in grammen, geen extra stap.</string>
     <string name="serving_unit_mode_heuristic">Heuristiek</string>
@@ -1626,7 +1668,6 @@
     <string name="settings_section_home_display">Home-weergave</string>
     <string name="settings_serving_unit_heuristics">Regels portiegrootte</string>
     <string name="settings_serving_unit_mode">Portiegrootte-detectie</string>
-    <string name="settings_serving_unit_display_mode">Portie-eenheden tonen</string>
     <string name="settings_show_coach_tab">Coach-tabblad tonen</string>
     <string name="settings_show_coach_tab_footer">Verbergt het coach-tabblad uit de onderste balk. De coachfunctie zelf blijft ingeschakeld; de AI-functieschakelaar hierboven zet alles uit.</string>
     <string name="settings_speech_language">Taal</string>
@@ -1734,7 +1775,6 @@
     <string name="sheet_serving_custom_name">Eenheidsnaam</string>
     <string name="sheet_serving_unit_heuristics">Heuristiek aanpassen</string>
     <string name="sheet_serving_unit_mode">Portie-eenheid bepalen</string>
-    <string name="sheet_serving_unit_display_mode">Portie-eenheden tonen</string>
     <string name="sheet_speech_language">Spreektaal</string>
     <string name="sheet_theme_color">Themakleur</string>
     <string name="sheet_theme_color_footer">Verandert het hoofdaccent voor knoppen, grafieken en voortgangsindicatoren.</string>
@@ -1906,6 +1946,15 @@
     <string name="feet_inches_format">%1$d\' %2$d\"</string>
     <string name="food_search_source_off">Open Food Facts</string>
     <string name="add_food_off_unreachable">Open Food Facts is nu niet bereikbaar. Opgeslagen en offline resultaten worden nog steeds getoond.</string>
+    <string name="add_food_select">Selecteren</string>
+    <string name="add_food_select_hint">Tik op voedingsmiddelen om ze te selecteren.</string>
+    <string name="add_food_select_no_database">Bij voedingsmiddelen uit databases moet je de portie controleren, dus je kunt ze hier niet selecteren.</string>
+    <string name="add_food_select_combine">Combineren tot maaltijd</string>
+    <string name="add_food_select_failed">De geselecteerde voedingsmiddelen konden niet worden gelogd</string>
+    <plurals name="foods_logged">
+        <item quantity="one">%1$d voedingsmiddel gelogd</item>
+        <item quantity="other">%1$d voedingsmiddelen gelogd</item>
+    </plurals>
     <string name="add_food_off_no_match">Open Food Facts leverde geen treffers op voor deze zoekopdracht.</string>
     <string name="food_search_source_usda">USDA</string>
     <string name="ft_label_format">%1$d ft</string>
@@ -2298,6 +2347,8 @@ macro\'s opnieuw verdeeld over het nieuwe calorieëntotaal</string>
     <string name="progress_log_scale_metrics_title">Waalmetingen vastleggen</string>
     <string name="progress_estimated_smm">Geschatte skeletspiermassa (Lee)</string>
     <string name="progress_estimated_smm_note">Antropometrische schatting uit arm, dij en kuit · ± ~3 kg</string>
+    <string name="progress_scale_metrics_muscle_estimated">Spiermassa (geschat)</string>
+    <string name="progress_estimated_smm_body_note">Antropometrische schatting uit gewicht, lengte, leeftijd en geslacht · ± ~3 kg</string>
     <string name="progress_overlay_off">Uit</string>
     <string name="progress_no_entries_in_range">Geen registraties in deze periode</string>
     <string name="progress_no_series_selected">Tik hierboven op een meetwaarde om deze hier te tonen</string>
@@ -2587,12 +2638,6 @@ macro\'s opnieuw verdeeld over het nieuwe calorieëntotaal</string>
         <item>diner</item>
         <item>schema</item>
     </string-array>
-    <string-array name="settings_search_kw_photo_note_prompt">
-        <item>foto</item>
-        <item>vragen</item>
-        <item>notitie</item>
-        <item>beschrijven</item>
-    </string-array>
     <string-array name="settings_search_kw_meal_constituents">
         <item>ingrediënten</item>
         <item>componenten</item>
@@ -2610,12 +2655,6 @@ macro\'s opnieuw verdeeld over het nieuwe calorieëntotaal</string>
         <item>portie</item>
         <item>eenheid</item>
         <item>detectie</item>
-    </string-array>
-    <string-array name="settings_search_kw_serving_unit_display_mode">
-        <item>gram</item>
-        <item>milliliter</item>
-        <item>metrisch</item>
-        <item>eenheid</item>
     </string-array>
     <string-array name="settings_search_kw_serving_unit_heuristics">
         <item>portie</item>
@@ -2881,6 +2920,57 @@ macro\'s opnieuw verdeeld over het nieuwe calorieëntotaal</string>
         <item>leegmaken</item>
         <item>resetten</item>
         <item>fabrieksinstellingen</item>
+    </string-array>
+
+    <string name="settings_nav_bar">Navigatiebalk</string>
+    <string name="settings_nav_bar_subtitle">Klassieke balk onderaan of zwevende glazen pil.</string>
+    <string name="settings_nav_bar_pill">Zwevende pil</string>
+    <string name="settings_nav_bar_classic">Klassieke balk</string>
+    <string name="export_settings_section">Back-up van instellingen</string>
+    <string name="export_settings_row">Instellingen exporteren</string>
+    <string name="export_settings_summary">Slaat voorkeuren op in een JSON-bestand. API-sleutels zijn niet inbegrepen.</string>
+    <string name="export_settings_success">Instellingen geëxporteerd.</string>
+    <string name="export_settings_failed">Exporteren van instellingen mislukt: %1$s</string>
+    <string name="progress_sync_scale_metrics">Van de weegschaal synchroniseren</string>
+    <string name="progress_sync_scale_rationale">Chompass heeft de toestemming voor apparaten in de buurt nodig om met je weegschaal te praten.</string>
+    <string name="progress_sync_scale_grant">Toestaan</string>
+    <string name="progress_sync_scale_scanning">Zoeken naar je weegschaal… stap erop</string>
+    <string name="progress_sync_scale_reading">Lezen van %1$s…</string>
+    <string name="progress_sync_scale_done">%1$d nieuwe metingen geïmporteerd</string>
+    <string name="progress_sync_scale_failed">Synchronisatie met weegschaal mislukt: %1$s</string>
+    <string name="analysis_rerun_failed_snackbar">Nieuwe analyse mislukt. Het eerdere resultaat is er nog.</string>
+    <string name="analysis_not_saved">De analyse kon niet worden opgeslagen. Controleer je vrije opslagruimte en probeer het opnieuw.</string>
+    <string name="analysis_not_saved_input_kept">Foto en notitie blijven hier tot je het opnieuw probeert of ze verwerpt.</string>
+    <string name="ai_reasoning_effort_xhigh">Extra hoog</string>
+    <string name="ai_reasoning_effort_max">Maximaal</string>
+    <string name="edit_reprocess_send_existing_macros">Macro’s meesturen naar AI</string>
+    <string name="settings_google_drive_backup">Back-up naar Google Drive</string>
+    <string name="settings_google_drive_backup_desc">Log in met Google om de privé-back-up van deze app te synchroniseren. Chompass verwerkt nooit je Google-wachtwoord.</string>
+    <string name="settings_google_drive_backup_success">Back-up opgeslagen. Controleer de gekozen Google Drive-locatie.</string>
+    <string name="settings_google_drive_backup_cancelled">Back-up geannuleerd.</string>
+    <string name="settings_google_drive_backup_no_stream">De gekozen locatie kan niet worden beschreven.</string>
+    <string name="settings_google_drive_backup_failed">Google Drive-back-up opslaan mislukt: %1$s</string>
+    <string name="settings_google_drive_connect">Google Drive verbinden</string>
+    <string name="settings_google_drive_connected">Google Drive verbonden · Nu synchroniseren</string>
+    <string name="settings_google_drive_sync_on_food_log">Synchroniseren na eten loggen</string>
+    <string name="settings_google_drive_sync_on_food_log_desc">Upload de bijgewerkte back-up na elke maaltijd, wijziging of verwijdering wanneer geautoriseerd.</string>
+    <string name="settings_google_drive_auth_cancelled">Google Drive-verbinding geannuleerd.</string>
+    <string name="settings_google_drive_auth_failed">Google Drive-autorisatie mislukt. Probeer het opnieuw terwijl je online bent.</string>
+    <string name="settings_google_drive_syncing">Synchroniseren met Google Drive…</string>
+    <string name="settings_google_drive_sync_success">Google Drive-back-up gesynchroniseerd.</string>
+    <string name="settings_google_drive_sync_failed">Google Drive-synchronisatie mislukt: %1$s</string>
+    <string name="settings_google_drive_not_connected">Verbind Google Drive voordat je synchroniseert.</string>
+    <string name="serving_unit_display_mode_ai_units">AI-eenheden</string>
+    <string name="serving_unit_display_mode_ai_units_subtitle">Toont de eenheid die de AI teruggeeft of afleidt, zoals kop, el of pinch.</string>
+    <string name="serving_unit_display_mode_metric">Grammen/ml</string>
+    <string name="serving_unit_display_mode_metric_subtitle">Toont de portie als gram, of ongeveer ml bij herkende vloeibare voeding. De AI-eenheid blijft intern behouden.</string>
+    <string name="settings_serving_unit_display_mode">Portie-eenheden tonen</string>
+    <string name="sheet_serving_unit_display_mode">Portie-eenheden tonen</string>
+    <string-array name="settings_search_kw_serving_unit_display_mode">
+        <item>gram</item>
+        <item>milliliter</item>
+        <item>metrisch</item>
+        <item>eenheid</item>
     </string-array>
     <string name="ai_provider_chatgpt">ChatGPT-abonnement</string>
     <string name="ai_provider_subtitle_chatgpt">Gebruik een geschikt ChatGPT Plus- of Pro-abonnement</string>
