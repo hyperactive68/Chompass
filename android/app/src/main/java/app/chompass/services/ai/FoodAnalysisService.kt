@@ -8,6 +8,7 @@ import app.chompass.data.GoalRecalcTierOverride
 import app.chompass.data.PreferencesStore
 import app.chompass.data.responseCapFor
 import app.chompass.data.effectiveReadTimeoutSeconds
+import app.chompass.models.eaten
 import app.chompass.services.ai.ProviderDirectory.Companion.findEntry
 import app.chompass.models.AIProvider
 import app.chompass.models.AiFeature
@@ -51,6 +52,7 @@ import app.chompass.services.PerfLog
 import app.chompass.services.WeightForecast
 import app.chompass.services.buildGoalCalculationReport
 import app.chompass.services.empiricalSignals
+import app.chompass.services.smartThinLogsGuard
 import app.chompass.ui.home.AnalysisPreviewSource
 import app.chompass.ui.home.EntryAnalysisPhase
 import app.chompass.ui.home.FoodAnalysisProgress
@@ -199,9 +201,14 @@ internal fun entryConstituentsRuleFor(kind: EntryConstituentPromptKind): String 
     EntryConstituentPromptKind.LEAN -> ""
 }
 
+/** EU labels print salt in grams; sodium is about 400 mg per gram of salt. */
+private const val ENTRY_SALT_RULE =
+    "When a nutrition label prints salt but no sodium, give sodium as 400 mg per gram of salt."
+
 /** #68: the lean schema has no micro fields, so no mg/mcg units sentence. */
 internal fun entryNutrientUnitsFor(kind: EntryConstituentPromptKind): String =
-    if (kind == EntryConstituentPromptKind.LEAN) ENTRY_NUTRIENT_UNITS_LEAN else ENTRY_NUTRIENT_UNITS
+    if (kind == EntryConstituentPromptKind.LEAN) ENTRY_NUTRIENT_UNITS_LEAN
+    else ENTRY_NUTRIENT_UNITS + " " + ENTRY_SALT_RULE
 
 /** Previous macro estimate and any saved ingredient rows for opt-in reanalysis context. */
 internal fun reanalysisEstimateReferenceData(entry: FoodEntry): String {
@@ -648,24 +655,24 @@ class FoodAnalysisService(
             },
         )
         if (profile.caloriesLocked) return clamped
-        // SMART (cloud) tier: the model judged the raw series itself — no deterministic
-        // snap beyond the CAL-SAFE clamp above and the parser ranges. Enforcement below
-        // is for the SAFE (on-device) tier only (and test delegates, which leave the
-        // tier unset and keep the historical behavior).
-        if (trace.tier == GoalRecalcTier.SMART) return clamped
-        // Deterministic enforcement of the empirical-data gate. A small on-device model
-        // can drift to a BMR-ish round number (e.g. 1800 when the formula says 1980) that
-        // passes CAL-SAFE, so when the observed data is NOT trustworthy (thin logs,
-        // disagreeing trends, or implied maintenance below the BMR floor) the calories are
-        // snapped to the anchor the prompt named: measured Health Connect maintenance +
-        // goal pace when available, else the formula target. Macros follow the formula so
-        // 4*protein + 4*carbs + 9*fat stays near calories (Settings re-fits rounding).
+        val anchorCalories = anchorCaloriesFor(profile, measuredTdee)
+        // SMART (cloud) tier: the model judged the raw series itself, so with trustworthy
+        // logs its answer stands. With thin logs a weak cloud model can still state a
+        // maintenance far from the app's own number (a 2,500 goal answered at 1,300), so
+        // the calories stay within the thin-logs band around the anchor below.
+        if (trace.tier == GoalRecalcTier.SMART) {
+            return smartThinLogsGuard(clamped, signals.trustEmpirical, anchorCalories)
+        }
+        // Deterministic enforcement of the empirical-data gate for the SAFE (on-device) tier
+        // (and test delegates, which leave the tier unset and keep the historical behavior).
+        // A small on-device model can drift to a BMR-ish round number (e.g. 1800 when the
+        // formula says 1980) that passes CAL-SAFE, so when the observed data is NOT
+        // trustworthy (thin logs, disagreeing trends, or implied maintenance below the BMR
+        // floor) the calories are snapped to the anchor the prompt named: measured Health
+        // Connect maintenance + goal pace when available, else the formula target. Macros
+        // follow the formula so 4*protein + 4*carbs + 9*fat stays near calories (Settings
+        // re-fits rounding).
         if (!signals.trustEmpirical) {
-            val anchorCalories = if (measuredTdee != null) {
-                CalorieSafety.clampAuto(measuredTdee + profile.calorieAdjustment, profile.bmr, measuredTdee.toDouble())
-            } else {
-                profile.dailyCalories
-            }
             if (clamped.calories == anchorCalories) return clamped
             return clamped.copy(
                 calories = anchorCalories,
@@ -703,6 +710,15 @@ class FoodAnalysisService(
         }
         return clamped
     }
+
+    /** The app's own calorie target, the anchor both tiers enforce against: measured
+     *  maintenance + goal pace when Energy Burn is on, else the formula target. */
+    private fun anchorCaloriesFor(profile: UserProfile, measuredTdee: Int?): Int =
+        if (measuredTdee != null) {
+            CalorieSafety.clampAuto(measuredTdee + profile.calorieAdjustment, profile.bmr, measuredTdee.toDouble())
+        } else {
+            profile.dailyCalories
+        }
 
     /** Deterministic inputs behind one calculation, for the result sheet's formula baseline + data used. */
     private fun buildGoalReport(
@@ -1008,7 +1024,7 @@ class FoodAnalysisService(
             }
             if (foods.isNotEmpty()) {
                 val zone = ZoneId.systemDefault()
-                val byDay = foods.groupBy { it.timestamp.atZone(zone).toLocalDate() }
+                val byDay = foods.eaten().groupBy { it.timestamp.atZone(zone).toLocalDate() }
                 val newest = byDay.keys.maxOrNull()
                 if (newest != null) {
                     appendLine("RAW INTAKE, last 14 days (date, kcal; \"-\" = nothing logged that day):")
@@ -1262,7 +1278,7 @@ class FoodAnalysisService(
             if (BuildConfig.DEBUG && raw.length < 200) PerfLog.warn("op=$op raw=$raw")
             try {
                 return PerfLog.measure(op, "parse", "chars=${raw.length}") {
-                    parseEntryFood(raw, postParse, attempt.provider)
+                    parseEntryFood(raw, postParse, attempt.provider, requireEnergy = op != "fillEntry")
                 }
             } catch (e: AiError.InvalidResponse) {
                 val recovery = entryRecoveryFor(e, op, attempt, finishlessAvailable, downshiftAvailable) ?: throw e
@@ -1275,8 +1291,9 @@ class FoodAnalysisService(
         raw: String,
         postParse: ((FoodAnalysis, JSONObject) -> FoodAnalysis)? = null,
         provider: AIProvider? = null,
+        requireEnergy: Boolean = true,
     ): FoodAnalysis {
-        val parsed = FoodJsonParser.parseFood(raw, postParse)
+        val parsed = FoodJsonParser.parseFood(raw, postParse, requireEnergy)
         return if (mealConstituentsRequested(provider)) parsed else parsed.copy(constituents = emptyList())
     }
 
@@ -1967,7 +1984,7 @@ class FoodAnalysisService(
             )
         } catch (primaryError: Throwable) {
             if (!isFallbackEligible(primaryError)) throw primaryError
-            val fallback = currentFallbackConfig(primary, primaryModel, prefs!!.aiCallConfig(feature = AiFeature.FOOD_PHOTO)) ?: throw primaryError
+            val fallback = currentFallbackConfig(primary, primaryModel, primaryBaseUrl, prefs!!.aiCallConfig(feature = AiFeature.FOOD_PHOTO)) ?: throw primaryError
             val fallbackClient = AiHttp.clientForProvider(
                 okHttp,
                 fallback.provider,
@@ -2001,7 +2018,7 @@ class FoodAnalysisService(
             Respond ONLY with JSON:
             {"name":"...","calories_per_100g":0.0,"protein_per_100g":0.0,"carbs_per_100g":0.0,"fat_per_100g":0.0,"serving_size_grams":0.0,"sugar_per_100g":0.0,"added_sugar_per_100g":0.0,"fiber_per_100g":0.0,"saturated_fat_per_100g":0.0,"monounsaturated_fat_per_100g":0.0,"polyunsaturated_fat_per_100g":0.0,"cholesterol_per_100g":0.0,"sodium_per_100g":0.0,"potassium_per_100g":0.0,"trans_fat_per_100g":0.0,"calcium_per_100g":0.0,"iron_per_100g":0.0,"magnesium_per_100g":0.0,"zinc_per_100g":0.0,"vitamin_a_per_100g":0.0,"vitamin_c_per_100g":0.0,"vitamin_d_per_100g":0.0,"vitamin_b12_per_100g":0.0,"vitamin_e_per_100g":0.0,"vitamin_k_per_100g":0.0,"folate_per_100g":0.0,"omega_3_per_100g":0.0,"caffeine_per_100g":0.0,"unit_options":[]}
             The [] in unit_options above is only a JSON shape placeholder; replace it with options when a non-gram unit is visible.
-            All values should be numbers. If serving size or any nutrient is not available, use null. unit_options is required when a non-gram label serving unit is visible, such as slice, piece, tbsp, cup, ml, fl oz, can, or packet. Do not copy any sample number; use the quantity shown on the label. Use [] only when no non-gram unit is visible. Do not include g/grams in unit_options.
+            All values should be numbers. Keep the values as the label prints them. If serving size or a nutrient is not on the label, use null, never 0. If the label prints salt but no sodium, give sodium as 400 mg per gram of salt. unit_options is required when a non-gram label serving unit is visible, such as slice, piece, tbsp, cup, ml, fl oz, can, or packet. Do not copy any sample number; use the quantity shown on the label. Use [] only when no non-gram unit is visible. Do not include g/grams in unit_options.
         """.trimIndent()
         val raw = callAi(prompt, imageBytes, op = "analyzeLabel")
         val analysis = PerfLog.measure("analyzeLabel", "parse", "chars=${raw.length}") { FoodJsonParser.parseLabel(raw) }
@@ -2219,11 +2236,11 @@ class FoodAnalysisService(
                 readTimeoutSeconds,
                 bundledDirectory = providerDirectory().findEntry(primaryBaseUrl) != null,
             ),
-            currentFallbackConfig(primary, primaryModel, cfg)
+            currentFallbackConfig(primary, primaryModel, primaryBaseUrl, cfg)
                 ?.let {
                     AiHttp.effectiveReadTimeoutSeconds(
                         it.provider,
-                        readTimeoutSeconds,
+                        it.callConfig.aiReadTimeoutSeconds,
                         bundledDirectory = providerDirectory().findEntry(it.baseUrl) != null,
                     )
                 }
@@ -2256,7 +2273,7 @@ class FoodAnalysisService(
                     // image conversion) stays on the primary so the user sees the
                     // error they have to act on. See [isFallbackEligible].
                     if (!isFallbackEligible(primaryError)) throw primaryError
-                    val fallback = currentFallbackConfig(primary, primaryModel, cfg) ?: throw primaryError
+                    val fallback = currentFallbackConfig(primary, primaryModel, primaryBaseUrl, cfg) ?: throw primaryError
                     trace?.let {
                         it.fallbackFired = true
                         it.primaryProvider = primary
@@ -2269,13 +2286,12 @@ class FoodAnalysisService(
                     assembler.reset()
                     val fallbackBody = rebuildPrompt?.invoke(fallback.provider, fallbackModel, fallbackKind) ?: prompt
                     val fallbackPrompt = if (rebuildPrompt != null) wrapPrompt(fallbackBody) else finalPrompt
-                    val fallbackMaxTokens = userCap
                     dispatch(
                         fallback.provider, fallbackModel, fallback.baseUrl, fallback.apiKey, fallbackPrompt, aiImages,
-                        fallbackMaxTokens, geminiGoogleSearch, readTimeoutSeconds,
+                        fallback.callConfig.maxResponseTokens, fallback.callConfig.geminiGoogleSearch, fallback.callConfig.aiReadTimeoutSeconds,
                         onProgress = trackedProgress,
                         preferStreaming = reportPhases && !nonStreaming,
-                        reasoningEffort = reasoningEffort,
+                        reasoningEffort = fallback.callConfig.reasoningEffort,
                         tierOverride = tierOverride,
                         assembler = assembler,
                         smartPrompt = finalSmartPrompt,
@@ -2607,14 +2623,19 @@ class FoodAnalysisService(
     private suspend fun currentFallbackConfig(
         primary: AIProvider,
         primaryModel: String,
+        primaryBaseUrl: String,
         cfg: AiCallConfig,
     ): FallbackConfig? {
         if (!cfg.fallbackEnabled) return null
         val fb = cfg.fallbackProfile ?: return null
         val provider = fb.provider
         val model = provider.supportedFallbackModelOrDefault(fb.model)
+        val baseUrl = fb.baseUrl?.takeIf { it.isNotEmpty() }?.let(AiHttp::normalizeCustomBaseUrl) ?: provider.baseUrl
         // Fallback identical to primary would be a pointless retry of the same call.
-        if (provider == primary && model == primaryModel) return null
+        // Two servers can serve the same model name; on-device has no server.
+        val sameServer = provider == AIProvider.ON_DEVICE || baseUrl == primaryBaseUrl
+        if (provider == primary && model == primaryModel && sameServer) return null
+        val callConfig = cfg.forProfile(fb)
         if (provider == AIProvider.ON_DEVICE) {
             // On-device fallback is keyless: resolution requires the fallback
             // model to be downloaded. (OnDeviceLlmGateway.isModelDownloaded()
@@ -2622,7 +2643,7 @@ class FoodAnalysisService(
             // id explicitly via ModelCatalog.)
             val entry = ModelCatalog.forModelId(model)
             if (onDeviceModelDownloaded?.invoke(entry.modelId) != true) return null
-            return FallbackConfig(provider, model, baseUrl = "", apiKey = null, visionModel = fb.visionModel, analysisModel = fb.analysisModel)
+            return FallbackConfig(provider, model, baseUrl = "", apiKey = null, visionModel = fb.visionModel, analysisModel = fb.analysisModel, callConfig = callConfig)
         }
         val key = if (provider == AIProvider.CHATGPT) {
             chatGptAuth?.accessToken() ?: return null
@@ -2631,9 +2652,8 @@ class FoodAnalysisService(
             ?: AiHttp.sanitizeApiKey(resolvedKeyStore!!.profileApiKey(fb.id))
         }
         if (provider.requiresApiKey && key.isNullOrEmpty()) return null
-        val baseUrl = fb.baseUrl?.takeIf { it.isNotEmpty() }?.let(AiHttp::normalizeCustomBaseUrl) ?: provider.baseUrl
         if (baseUrl.isEmpty()) return null
-        return FallbackConfig(provider, model, baseUrl, key, fb.visionModel, fb.analysisModel)
+        return FallbackConfig(provider, model, baseUrl, key, fb.visionModel, fb.analysisModel, callConfig)
     }
 
     private data class FallbackConfig(
@@ -2645,6 +2665,8 @@ class FoodAnalysisService(
         val visionModel: String?,
         /** Fallback profile's meal-analysis slot (#148), raw like [model]. */
         val analysisModel: String?,
+        /** The call's snapshot re-pointed at the fallback profile: its own cap, timeout, search and effort. */
+        val callConfig: AiCallConfig,
     )
 
     companion object {
@@ -2658,7 +2680,7 @@ class FoodAnalysisService(
         internal fun recoverFromStalledStream(assembler: FoodPartialJsonAssembler): String {
             val snapshot = assembler.snapshotText()
             if (snapshot.isNotBlank()) {
-                val recovered = runCatching { FoodJsonParser.parseFood(snapshot) }.getOrNull()
+                val recovered = runCatching { FoodJsonParser.parseFood(snapshot, requireEnergy = false) }.getOrNull()
                 if (recovered != null) return snapshot
             }
             throw AiError.Timeout

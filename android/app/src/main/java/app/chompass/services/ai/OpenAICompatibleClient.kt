@@ -15,6 +15,7 @@ import app.chompass.models.AIProvider
 import app.chompass.data.OpenRouterReasoningEffort
 import app.chompass.R
 import app.chompass.services.PerfLog
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -97,14 +98,37 @@ object OpenAICompatibleClient {
             null
         }
 
+    /** DeepSeek's own API, matched by exact host: gateways and lookalikes keep their request shape. */
+    internal fun isDeepSeekHost(baseUrl: String): Boolean =
+        baseUrl.trim().toHttpUrlOrNull()?.host == "api.deepseek.com"
+
+    /**
+     * DeepSeek thinks at effort `high` unless told otherwise. An explicit
+     * [effort] keeps thinking on and goes out as `reasoning_effort`; AUTO, Off
+     * and null switch it off through `thinking`, without `reasoning_effort`.
+     * Coach always passes null: a request with `tools` must return the
+     * `reasoning_content` of every earlier turn or it gets HTTP 400, and the
+     * saved chat history does not keep it.
+     */
+    internal fun putDeepSeekThinking(body: JSONObject, effort: OpenRouterReasoningEffort?) {
+        val explicit = effort?.takeIf { it != OpenRouterReasoningEffort.DISABLED }?.requestValue
+        if (explicit != null) {
+            body.put("reasoning_effort", explicit)
+        } else {
+            body.put("thinking", JSONObject().put("type", "disabled"))
+        }
+    }
+
     /** Puts the provider's reasoning fields onto a chat/completions body (null effort = none). */
     private fun putReasoningFields(
         body: JSONObject,
         provider: AIProvider,
+        baseUrl: String,
         effort: OpenRouterReasoningEffort?,
         compactRetry: Boolean,
     ) {
         when {
+            isDeepSeekHost(baseUrl) -> putDeepSeekThinking(body, effort)
             provider == AIProvider.OPENROUTER ->
                 reasoningBody(effort, compactRetry)?.let { body.put("reasoning", it) }
             usesFlatReasoningEffort(provider) ->
@@ -124,8 +148,11 @@ object OpenAICompatibleClient {
         reasoningEffort: OpenRouterReasoningEffort = OpenRouterReasoningEffort.AUTO,
         /** Flat PerfLog suffix for retry-attempt legs, e.g. "downshift=macros" (#97). */
         perfTag: String? = null,
+        /** Stable per-conversation id for providers that require a session header. */
+        sessionId: String? = null,
     ): String {
         val url = "$baseUrl/chat/completions"
+        val effectiveSessionId = sessionId ?: ProviderHeaders.sessionIdFor(baseUrl)
 
         suspend fun request(requestPrompt: String, compactRetry: Boolean, sendReasoning: Boolean): OpenAITextResponse {
             val content = JSONArray().apply {
@@ -146,17 +173,14 @@ object OpenAICompatibleClient {
                 .put("model", model)
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
                 .put(tokenLimitParameter(provider, model), maxTokens)
-            putReasoningFields(body, provider, reasoningEffort.takeIf { sendReasoning }, compactRetry)
+            putReasoningFields(body, provider, baseUrl, reasoningEffort.takeIf { sendReasoning }, compactRetry)
 
             val builder = Request.Builder()
                 .url(url)
                 .addHeader("Content-Type", "application/json")
                 .post(body.toString().toRequestBody(jsonMedia))
             if (!apiKey.isNullOrEmpty()) builder.addHeader("Authorization", "Bearer $apiKey")
-            if (provider == AIProvider.OPENROUTER) {
-                builder.addHeader("HTTP-Referer", "https://codeberg.org/fitguy/chompass")
-                builder.addHeader("X-Title", "Fud AI")
-            }
+            ProviderHeaders.apply(builder, baseUrl, effectiveSessionId)
 
             val bodyStr = RetryPolicy.execute { client.newCall(builder.build()) }
             return OpenAIResponseParser.parse(bodyStr)
@@ -219,8 +243,11 @@ object OpenAICompatibleClient {
         reasoningEffort: OpenRouterReasoningEffort = OpenRouterReasoningEffort.AUTO,
         /** Flat PerfLog suffix for retry-attempt legs, e.g. "downshift=macros" (#97). */
         perfTag: String? = null,
+        /** Stable per-conversation id for providers that require a session header. */
+        sessionId: String? = null,
     ): OpenAIStreamResult {
         val url = "$baseUrl/chat/completions"
+        val effectiveSessionId = sessionId ?: ProviderHeaders.sessionIdFor(baseUrl)
 
         suspend fun streamOnce(requestPrompt: String, compactRetry: Boolean): Triple<String, Boolean, String?> {
             val content = JSONArray().apply {
@@ -242,7 +269,7 @@ object OpenAICompatibleClient {
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
                 .put(tokenLimitParameter(provider, model), maxTokens)
                 .put("stream", true)
-            putReasoningFields(body, provider, reasoningEffort, compactRetry)
+            putReasoningFields(body, provider, baseUrl, reasoningEffort, compactRetry)
 
             val builder = Request.Builder()
                 .url(url)
@@ -250,10 +277,7 @@ object OpenAICompatibleClient {
                 .addHeader("Accept", "text/event-stream")
                 .post(body.toString().toRequestBody(jsonMedia))
             if (!apiKey.isNullOrEmpty()) builder.addHeader("Authorization", "Bearer $apiKey")
-            if (provider == AIProvider.OPENROUTER) {
-                builder.addHeader("HTTP-Referer", "https://codeberg.org/fitguy/chompass")
-                builder.addHeader("X-Title", "Fud AI")
-            }
+            ProviderHeaders.apply(builder, baseUrl, effectiveSessionId)
 
             val assembled = StringBuilder()
             var finishReason: String? = null
@@ -298,7 +322,7 @@ object OpenAICompatibleClient {
                 // Compact retry uses the non-streaming path so partial UI state
                 // is not polluted by a truncated first attempt.
                 return oneShotResult(
-                    analyze(client, baseUrl, model, apiKey, prompt, imageBytesList, provider, maxTokens, reasoningEffort, perfTag = perfTag)
+                    analyze(client, baseUrl, model, apiKey, prompt, imageBytesList, provider, maxTokens, reasoningEffort, perfTag = perfTag, sessionId = effectiveSessionId)
                 )
             }
             // Finish-less (no finish_reason, non-blank text): some local
@@ -316,7 +340,7 @@ object OpenAICompatibleClient {
                     PerfLog.event("op=analyzeText reasoningEffortDropped=1 stream=1" + perfSuffix(perfTag))
                 }
                 oneShotResult(
-                    analyze(client, baseUrl, model, apiKey, prompt, imageBytesList, provider, maxTokens, OpenRouterReasoningEffort.AUTO, perfTag = perfTag)
+                    analyze(client, baseUrl, model, apiKey, prompt, imageBytesList, provider, maxTokens, OpenRouterReasoningEffort.AUTO, perfTag = perfTag, sessionId = effectiveSessionId)
                 )
             } else {
                 throw e
@@ -331,7 +355,7 @@ object OpenAICompatibleClient {
         } catch (_: Throwable) {
             // Endpoint may not support streaming — fall back to the classic path.
             oneShotResult(
-                analyze(client, baseUrl, model, apiKey, prompt, imageBytesList, provider, maxTokens, reasoningEffort, perfTag = perfTag)
+                analyze(client, baseUrl, model, apiKey, prompt, imageBytesList, provider, maxTokens, reasoningEffort, perfTag = perfTag, sessionId = effectiveSessionId)
             )
         }
     }
@@ -375,6 +399,7 @@ object OpenAICompatibleClient {
         maxTokens: Int
     ): String {
         val url = "$baseUrl/chat/completions"
+        val effectiveSessionId = ProviderHeaders.sessionIdFor(baseUrl)
 
         val messages = JSONArray()
         messages.put(JSONObject().put("role", "system").put("content", systemPrompt))
@@ -393,10 +418,7 @@ object OpenAICompatibleClient {
             .addHeader("Content-Type", "application/json")
             .post(body.toString().toRequestBody(jsonMedia))
         if (!apiKey.isNullOrEmpty()) builder.addHeader("Authorization", "Bearer $apiKey")
-        if (provider == AIProvider.OPENROUTER) {
-            builder.addHeader("HTTP-Referer", "https://codeberg.org/fitguy/chompass")
-            builder.addHeader("X-Title", "Fud AI")
-        }
+        ProviderHeaders.apply(builder, baseUrl, effectiveSessionId)
 
         val response = OpenAIResponseParser.parse(RetryPolicy.execute { client.newCall(builder.build()) })
         if (response.wasTruncated) {

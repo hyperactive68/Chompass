@@ -3,6 +3,7 @@ package app.chompass.models
 import app.chompass.parity.ParityFixtures
 import app.chompass.services.KetoCarbRecommendationService
 import app.chompass.services.WeightForecastMath
+import app.chompass.services.trustEmpiricalLogs
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -82,6 +83,32 @@ class CalculationGoldenScenariosTest(
             return
         }
 
+        if (scenario.optString("kind") == "thinLogsBand") {
+            val input = scenario.getJSONObject("input")
+            assertEquals(
+                scenarioId,
+                scenario.getJSONObject("expect").getInt("calories"),
+                CalorieSafety.thinLogsBandCalories(input.getInt("modelCalories"), input.getInt("anchorCalories")),
+            )
+            return
+        }
+        if (scenario.optString("kind") == "empiricalGate") {
+            val input = scenario.getJSONObject("input")
+            assertEquals(
+                scenarioId,
+                scenario.getJSONObject("expect").getBoolean("trustEmpirical"),
+                trustEmpiricalLogs(
+                    weighIns = input.getInt("weightEntriesUsed"),
+                    spanDays = input.getInt("weightSpanDays"),
+                    foodDays = input.getInt("daysOfFoodData"),
+                    loggedDayAvg = input.getInt("loggedDayAvgCalories"),
+                    calendarAvg = input.getInt("avgDailyCalories"),
+                    observedWeeklyChangeKg = if (input.isNull("observedWeeklyChangeKg")) null else input.getDouble("observedWeeklyChangeKg"),
+                    safetyFloor = CalorieSafety.floorKcal(input.getDouble("bmr")),
+                ),
+            )
+            return
+        }
         val profile = profileFrom(scenario.getJSONObject("profile"))
         val expect = scenario.getJSONObject("expect")
 
@@ -115,6 +142,13 @@ class CalculationGoldenScenariosTest(
         }
         if (expect.has("fatGoalMin")) {
             assertTrue("$scenarioId fatGoal>=${expect.getInt("fatGoalMin")}", profile.fatGoal >= expect.getInt("fatGoalMin"))
+        }
+        if (expect.has("targets")) {
+            val targets = expect.getJSONObject("targets")
+            assertEquals("$scenarioId calories", targets.getInt("calories"), profile.effectiveCalories)
+            assertEquals("$scenarioId protein", targets.getInt("proteinG"), profile.effectiveProtein)
+            assertEquals("$scenarioId carbs", targets.getInt("carbsG"), profile.effectiveCarbs)
+            assertEquals("$scenarioId fat", targets.getInt("fatG"), profile.effectiveFat)
         }
     }
 
@@ -169,7 +203,19 @@ class CalculationGoldenScenariosTest(
                 dietMode = if (keto) DietMode.KETO else DietMode.STANDARD,
                 measuredLeanMassKg = if (p.isNull("measuredLeanMassKg")) null else p.getDouble("measuredLeanMassKg"),
                 leanMassUpdatedAt = if (p.isNull("leanMassUpdatedAt")) null else Instant.parse(p.getString("leanMassUpdatedAt")),
+                customCalories = optInt(p, "customCalories"),
+                customProtein = optInt(p, "customProtein"),
+                customCarbs = optInt(p, "customCarbs"),
+                customFat = optInt(p, "customFat"),
+                proteinTargetMode = when (p.optString("proteinTargetMode", "gramsPerDay")) {
+                    "gPerKgTotal" -> ProteinTargetMode.G_PER_KG_TOTAL
+                    "gPerKgLbm" -> ProteinTargetMode.G_PER_KG_LBM
+                    else -> ProteinTargetMode.GRAMS_PER_DAY
+                },
+                proteinGramsPerKg = if (p.isNull("proteinGramsPerKg")) null else p.getDouble("proteinGramsPerKg"),
             )
         }
+
+        private fun optInt(p: JSONObject, key: String): Int? = if (p.isNull(key)) null else p.getInt(key)
     }
 }

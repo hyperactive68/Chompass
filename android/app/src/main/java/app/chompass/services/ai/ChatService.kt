@@ -18,6 +18,7 @@ import app.chompass.models.KetoCarbMode
 import app.chompass.models.MacroPlanMode
 import app.chompass.models.MacroPlanResolver
 import app.chompass.models.WeightGoal
+import app.chompass.models.eaten
 import app.chompass.models.nutritionTotals
 import app.chompass.models.FoodEntry
 import app.chompass.models.UserProfile
@@ -41,6 +42,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Base64
 import java.util.Locale
+import java.util.UUID
 import app.chompass.models.UnitFormat
 import app.chompass.models.resolveModelForRequest
 
@@ -83,6 +85,13 @@ class ChatService(
     }
 
     private val resolvedKeyStore: KeyStore? get() = keyStoreProvider?.invoke() ?: keyStore
+    /** Stable per-conversation id for providers that require a session header. */
+    private var openAiSessionId: String = UUID.randomUUID().toString()
+
+    /** Starts a new provider session after the coach conversation is cleared. */
+    fun resetSession() {
+        openAiSessionId = UUID.randomUUID().toString()
+    }
     /** Result of a coach turn: the assistant's reply text, plus at most one pending
      *  write action the model proposed (via a `propose_log_*` tool) awaiting user
      *  confirmation — see [CoachProposal]. Nothing is persisted at this point. */
@@ -111,6 +120,7 @@ class ChatService(
         // Codeberg #20 phase 2: the master AI-features switch gates the coach
         // BEFORE the system prompt (profile + diary) is even assembled.
         if (!cfg.aiFeaturesEnabled) throw AiError.Disabled
+        val eatenFoods = foods.eaten()
         val dayTypeActiveStats = run {
             val journal = prefs.goalJournal.first()
             val merged = app.chompass.models.DayTypeActiveStats.mergeDayTotals(
@@ -119,7 +129,7 @@ class ChatService(
             )
             app.chompass.models.DayTypeActiveStats.compute(journal, merged, java.time.LocalDate.now())
         }
-        val baseSystemPrompt = buildSystemPrompt(profile, weights, bodyFats, measurements, foods, heightMetric, weightMetric, fastingContext = buildFastingContext(), dayTypeActiveStats = dayTypeActiveStats)
+        val baseSystemPrompt = buildSystemPrompt(profile, weights, bodyFats, measurements, eatenFoods, heightMetric, weightMetric, fastingContext = buildFastingContext(), dayTypeActiveStats = dayTypeActiveStats)
         fun systemPromptFor(c: AiCallConfig): String {
             val userContext = c.userContext
             return if (userContext.isNotBlank()) {
@@ -136,7 +146,7 @@ class ChatService(
             val systemPrompt = systemPromptFor(c)
             // Fresh tool state per attempt: a failed primary run must not leak a
             // half-finished proposal into the fallback's result.
-            val tools = CoachTools(weights = weights, bodyFats = bodyFats, foods = foods, foodAnalysisService = foodAnalysisService)
+            val tools = CoachTools(weights = weights, bodyFats = bodyFats, foods = eatenFoods, foodAnalysisService = foodAnalysisService)
 
             val provider = c.provider
             // Coach's own slot wins for text; an image still prefers the vision
@@ -292,7 +302,10 @@ class ChatService(
                     put("tools", toolsArr)
                     put("tool_choice", "auto")
                     put(OpenAICompatibleClient.tokenLimitParameter(provider, model), maxTokens)
-                    if (provider == AIProvider.OPENROUTER) {
+                    if (OpenAICompatibleClient.isDeepSeekHost(baseUrl)) {
+                        // Off even with an explicit effort: the history cannot return the reasoning.
+                        OpenAICompatibleClient.putDeepSeekThinking(this, effort = null)
+                    } else if (provider == AIProvider.OPENROUTER) {
                         OpenAICompatibleClient.reasoningBody(reasoningEffort, compactRetry)?.let { put("reasoning", it) }
                     } else if (OpenAICompatibleClient.usesFlatReasoningEffort(provider)) {
                         OpenAICompatibleClient.flatReasoningEffort(provider, reasoningEffort)?.let { put("reasoning_effort", it) }
@@ -305,10 +318,7 @@ class ChatService(
                     .addHeader("Content-Type", "application/json")
                     .post(body.toString().toRequestBody(JSON_MEDIA))
                 if (!apiKey.isNullOrEmpty()) builder.addHeader("Authorization", "Bearer $apiKey")
-                if (provider == AIProvider.OPENROUTER) {
-                    builder.addHeader("HTTP-Referer", "https://codeberg.org/fitguy/chompass")
-                    builder.addHeader("X-Title", "Fud AI")
-                }
+                ProviderHeaders.apply(builder, baseUrl, openAiSessionId)
                 val http = RetryPolicy.executeText { client.newCall(builder.build()) }
                 return OpenAIResponseParser.parseBody(http.body, http.contentType)
             }

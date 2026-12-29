@@ -406,6 +406,82 @@ class DiaryImporterTest {
         )
     }
 
+    @Test
+    fun `one digit day dates and item times are read as written`() {
+        val json = """
+            {
+              "export": { "app": "Chompass", "format_version": "1.6" },
+              "days": [{
+                "date": "2026-8-5",
+                "meals": [{
+                  "type": "breakfast",
+                  "items": [
+                    { "name": "Oats", "calories": 100, "protein_g": 10.0, "carbs_g": 5.0, "fat_g": 2.0, "time": "7:05" },
+                    { "name": "Tea", "calories": 2, "protein_g": 0.0, "carbs_g": 0.0, "fat_g": 0.0, "time": "19:30:15.250" }
+                  ]
+                }]
+              }]
+            }
+        """.trimIndent()
+
+        val result = DiaryImporter.parse(json, ZoneOffset.UTC)
+
+        assertTrue(result is DiaryImportResult.Success)
+        val entries = (result as DiaryImportResult.Success).entries
+        assertEquals(
+            LocalDate.of(2026, 8, 5).atTime(7, 5).atZone(ZoneOffset.UTC).toInstant(),
+            entries[0].timestamp,
+        )
+        assertEquals(
+            LocalDate.of(2026, 8, 5).atTime(19, 30, 15, 250_000_000).atZone(ZoneOffset.UTC).toInstant(),
+            entries[1].timestamp,
+        )
+    }
+
+    @Test
+    fun `impossible day dates are still rejected`() {
+        for (date in listOf("2026-13-05", "2026-02-30", "2026-8-32")) {
+            val json = """{"export":{"app":"Chompass","format_version":"1.6"},"days":[{"date":"$date","meals":[]}]}"""
+            val result = DiaryImporter.parse(json, ZoneOffset.UTC)
+            assertTrue("$date: $result", result is DiaryImportResult.Malformed)
+        }
+    }
+
+    @Test
+    fun `a leading byte order mark is ignored`() {
+        val result = DiaryImporter.parse("\uFEFF" + dayJson("null", oneMeal()), ZoneOffset.UTC)
+
+        assertTrue("expected Success but was $result", result is DiaryImportResult.Success)
+        assertEquals(100, (result as DiaryImportResult.Success).entries.single().calories)
+    }
+
+    @Test
+    fun `whole number calories written with a decimal point import as written`() {
+        val meals = """
+            [{
+              "type": "lunch",
+              "items": [{
+                "name": "Soup",
+                "calories": 500.0,
+                "protein_g": 20.0,
+                "carbs_g": 50.0,
+                "fat_g": 15.0,
+                "constituents": [{ "name": "Broth", "calories": 120.0, "protein_g": 2.0, "carbs_g": 3.0, "fat_g": 4.0 }]
+              }]
+            }]
+        """.trimIndent()
+        val result = DiaryImporter.parse(
+            dayJson("null", meals, extra = """, "untracked": true, "untracked_kcal": 150.0"""),
+            ZoneOffset.UTC,
+        )
+
+        assertTrue("expected Success but was $result", result is DiaryImportResult.Success)
+        val success = result as DiaryImportResult.Success
+        assertEquals(500, success.entries.single().calories)
+        assertEquals(120, success.entries.single().constituents.single().calories)
+        assertEquals(150, success.untrackedKcalByDay[LocalDate.of(2026, 4, 27)])
+    }
+
     private fun oneMeal(): String = """
         [{
           "type": "breakfast",

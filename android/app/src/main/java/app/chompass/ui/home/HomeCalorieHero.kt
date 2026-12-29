@@ -292,8 +292,9 @@ private fun rememberArcAnimation(
         val spec = AppMotion.fillSpring<Float>()
         if (lastEpoch != epoch) {
             animatedRatio.snapTo(0f)
-            animatedRatio.animateTo(ratio, spec)
+            // Before the sweep: a value change cancels it and must not restart from zero.
             lastEpoch = epoch
+            animatedRatio.animateTo(ratio, spec)
         } else {
             animatedRatio.animateTo(ratio, spec)
         }
@@ -2502,7 +2503,7 @@ internal fun ViewMoreButton() {
             .padding(horizontal = 10.dp)
     ) {
         Text(
-            stringResource(R.string.home_view_more),
+            stringResource(R.string.home_view_nutrition_details),
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.primary

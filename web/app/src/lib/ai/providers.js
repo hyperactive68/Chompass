@@ -306,6 +306,35 @@ function isOfficialOpenAi(base) {
 }
 
 /**
+ * DeepSeek's own API, matched by exact host: gateways and lookalikes keep
+ * their request shape. Mirrors Android OpenAICompatibleClient.isDeepSeekHost.
+ * @param {string|undefined} baseUrl
+ * @returns {boolean}
+ */
+export function isDeepSeekHost(baseUrl) {
+  try {
+    return new URL(baseUrl || "").hostname === "api.deepseek.com";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * DeepSeek thinks at effort "high" unless told otherwise. An explicit effort
+ * keeps thinking on for calls without tools; everything else switches it off.
+ * A request with `tools` must return the `reasoning_content` of every earlier
+ * turn or it gets HTTP 400, and openAiMessages does not carry it. Mirrors
+ * Android OpenAICompatibleClient.putDeepSeekThinking.
+ * @param {string|undefined} effort "auto"|"low"|"medium"|"high"
+ * @param {boolean} hasTools
+ * @returns {{reasoning_effort: string}|{thinking: {type: string}}}
+ */
+function deepSeekThinking(effort, hasTools) {
+  if (!hasTools && effort && effort !== "auto") return { reasoning_effort: effort };
+  return { thinking: { type: "disabled" } };
+}
+
+/**
  * True when a URL would send credentials over unencrypted http:// to a
  * non-loopback host. Shared by the settings save-time guard and the dispatch
  * gate. Unparsable URLs fail closed.
@@ -350,8 +379,51 @@ function needsReasoningNoneForTools(model) {
   return model.startsWith("gpt-5") || model.startsWith("gpt-6");
 }
 
+/** New per-conversation id for providers that require a session header. */
+export function newSessionId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `chompass-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
 /**
- * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string}} config
+ * Provider-specific request headers for OpenAI-compatible endpoints that need
+ * more than Authorization/Content-Type. Mirrors Android ProviderHeaders.
+ * @param {string|undefined} baseUrl
+ * @param {string} [sessionId]
+ * @returns {Record<string, string>}
+ */
+export function providerHeaders(baseUrl, sessionId) {
+  /** @type {Record<string, string>} */
+  const headers = {};
+  if (!baseUrl) return headers;
+  let url;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    return headers;
+  }
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname;
+  if (host === "openrouter.ai" && path.startsWith("/api/v1")) {
+    headers["HTTP-Referer"] = "https://codeberg.org/fitguy/chompass";
+    headers["X-Title"] = "Fud AI";
+  } else if (host === "api.commandcode.ai" && path.startsWith("/provider/v1")) {
+    headers["CommandCode-Session-Id"] = sessionId || newSessionId();
+  } else if (host === "opencode.ai") {
+    headers["x-opencode-session"] = sessionId || newSessionId();
+    headers["User-Agent"] = "Chompass";
+  } else if (host === "api.cline.bot" && path.startsWith("/api/v1")) {
+    headers["X-Response-Format"] = "openai";
+  } else if (host === "api.edenai.run" && path.startsWith("/v3")) {
+    headers["x-session-id"] = sessionId || newSessionId();
+  } else if (host === "synthorai.io" && path.startsWith("/v1")) {
+    headers["x-session-id"] = sessionId || newSessionId();
+  }
+  return headers;
+}
+
+/**
+ * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string, sessionId?: string}} config
  * @param {AiRequest} req
  * @returns {Promise<AiResponse>}
  */
@@ -376,13 +448,19 @@ export async function openAiCompatibleSend(config, req) {
     // Official OpenAI takes the flat reasoning_effort field, never OpenRouter's
     // `reasoning` object; its Chat Completions tool calls need reasoning off.
     if (req.tools.length && needsReasoningNoneForTools(model)) body.reasoning_effort = "none";
+  } else if (isDeepSeekHost(base)) {
+    Object.assign(body, deepSeekThinking(config.reasoningEffort, req.tools.length > 0));
   } else {
     const reasoning = openRouterReasoningBody(config.reasoningEffort);
     if (reasoning) body.reasoning = reasoning;
   }
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${config.apiKey}` },
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${config.apiKey}`,
+      ...providerHeaders(base, config.sessionId),
+    },
     body: JSON.stringify(body),
     signal: req.signal,
   });
@@ -394,7 +472,7 @@ export async function openAiCompatibleSend(config, req) {
 }
 
 /**
- * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string}} config
+ * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string, sessionId?: string}} config
  * @param {AiRequest} req
  * @returns {Promise<AiResponse>}
  */
@@ -409,13 +487,15 @@ async function openAiCompatibleSendStreaming(config, req) {
   const reasoning = openRouterReasoningBody(config.reasoningEffort);
   // Official OpenAI never takes OpenRouter's `reasoning` object. Streaming
   // carries no tools, so it needs no reasoning_effort either.
-  if (reasoning && !isOfficialOpenAi(base)) body.reasoning = reasoning;
+  if (isDeepSeekHost(base)) Object.assign(body, deepSeekThinking(config.reasoningEffort, false));
+  else if (reasoning && !isOfficialOpenAi(base)) body.reasoning = reasoning;
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       accept: "text/event-stream",
       authorization: `Bearer ${config.apiKey}`,
+      ...providerHeaders(base, config.sessionId),
     },
     body: JSON.stringify(body),
     signal: req.signal,

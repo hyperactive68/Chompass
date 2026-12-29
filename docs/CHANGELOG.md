@@ -16,6 +16,20 @@ Contributor credits: an entry that ships someone's pull request names them as `b
 
 ## [Unreleased]
 
+## [6.6.4] - 2026-12-29
+
+### Upstream changes
+
+- Added Food You import, bulk deletion of diary entries with undo, and deletion of saved recipes.
+- Fixed recipe nutrients in the diary and during sync, and fixed cleared, edited, or moved entries reappearing after sync.
+- Corrected planned-meal totals, daily notes and date handling, failed scale readings, and diary imports and exports.
+- Improved calorie and macro targets, thin-log AI estimates, fallback providers and AI errors. Removed GitHub Copilot as a custom provider.
+- Updated on-device Gemma support and corrected fiber progress and nutrition-label handling.
+
+### Fork changes
+
+- Automatic Google Drive backup also follows diary imports and clearing or bulk-deleting food entries.
+
 ## [6.6.2] - 2026-12-17
 
 ### Upstream changes

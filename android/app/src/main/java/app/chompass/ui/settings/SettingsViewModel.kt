@@ -75,6 +75,7 @@ import app.chompass.data.NAV_BAR_STYLE_PILL
 import app.chompass.services.ondevice.ModelCatalog
 import app.chompass.services.ondevice.OnDeviceCapability
 import app.chompass.models.WeightGoal
+import app.chompass.models.eaten
 import app.chompass.services.KetoCarbRecommendationService
 import app.chompass.services.WaterReminderPlanner
 import app.chompass.services.WeightAnalysisService
@@ -2586,7 +2587,7 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
         useActivity: Boolean,
         foodWater: Boolean,
     ): WaterGoalBreakdown {
-        val foodGrams = container.foodRepository.entriesForDate(LocalDate.now()).first()
+        val foodGrams = container.foodRepository.entriesForDate(LocalDate.now()).first().eaten()
             .let(WaterGoalCalculator::estimateDiaryGrams)
         val profile = container.profileRepository.current()
         return WaterGoalCalculator.breakdown(
@@ -2841,7 +2842,7 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
     private suspend fun backfillHealthConnect() {
         val caps = container.health.capabilities()
         if (caps.nutritionWrite) {
-            container.foodRepository.entries.first().forEach { entry ->
+            container.foodRepository.entries.first().eaten().forEach { entry ->
                 container.health.updateNutrition(entry)
             }
         }
@@ -2905,8 +2906,11 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
     }
 
     fun clearFoodLog() {
-        viewModelScope.launch {
+        // Outlives the screen: leaving Settings must not stop it halfway.
+        container.applicationScope.launch {
+            container.syncRepository.tombstoneFoodLog()
             container.foodRepository.clear()
+            container.googleDriveSync.scheduleSyncAfterFoodChange()
         }
     }
 

@@ -22,6 +22,38 @@ export const SYNC_PHOTOS_VERSION = "1.4";
 /** Sync 1.5 stamp: emitted iff the doc carries scale-composition rows (supersedes 1.4). */
 export const SYNC_COMPOSITION_VERSION = "1.5";
 
+const FAVORITE_KEY_PREFIX = "favorite:";
+
+/**
+ * Key of a row in the revision map. A favorite starred on Android keeps the id
+ * of its diary row, so it needs its own key: with a shared one, deleting the
+ * diary row also deleted the favorite. Mirrors Android SyncDocument.revisionKey.
+ * @param {string} id @param {string} [kind]
+ */
+export function revisionKey(id, kind) {
+  return kind === "favorite" ? FAVORITE_KEY_PREFIX + id : id;
+}
+
+/**
+ * Moves favorites stored under a plain row id to their own key. A live one also
+ * stands in for the diary row whose revision it had overwritten.
+ * @param {Record<string, { updatedAt: string, deletedAt?: string|null, kind?: string }>} stored
+ */
+export function separateFavoriteRevisions(stored) {
+  /** @type {typeof stored} */
+  const out = {};
+  for (const [key, rev] of Object.entries(stored)) {
+    if (rev.kind !== "favorite" || key.startsWith(FAVORITE_KEY_PREFIX)) {
+      out[key] = rev;
+      continue;
+    }
+    const ownKey = revisionKey(key, "favorite");
+    if (!(ownKey in stored)) out[ownKey] = rev;
+    if (!rev.deletedAt) out[key] = { ...rev, kind: "food" };
+  }
+  return out;
+}
+
 /** @param {number} n */
 function pad2(n) {
   return String(n).padStart(2, "0");
@@ -387,13 +419,13 @@ export function exportSyncDocument(input) {
     };
   };
 
-  const foodWire = (/** @type {import('./models.js').FoodEntry} */ e) => {
-    const meta = metaFor(e.id, `${e.date}T${e.time}:00Z`);
+  const foodWire = (/** @type {import('./models.js').FoodEntry} */ e, kind = "food") => {
+    const meta = metaFor(revisionKey(e.id, kind), `${e.date}T${e.time}:00Z`);
     return foodEntryToSyncWire(e, meta.updated_at, meta.deleted_at);
   };
 
   /** @type {any[]} */
-  const foodEntries = (input.foodEntries ?? []).map(foodWire);
+  const foodEntries = (input.foodEntries ?? []).map((e) => foodWire(e));
   // Tombstones ride along via appendTombstones (typed stubs) after export;
   // the old loop here only ever continued.
 
@@ -414,7 +446,7 @@ export function exportSyncDocument(input) {
       generated_at: generatedAt,
     },
     food_entries: foodEntries,
-    favorites: (input.favorites ?? []).map(foodWire),
+    favorites: (input.favorites ?? []).map((e) => foodWire(e, "favorite")),
     weights: (input.weights ?? []).map((w) => {
       const meta = metaFor(w.id, w.date);
       return {
@@ -598,8 +630,9 @@ export function appendTombstones(doc, revisions) {
   // revision was O(live x deleted), about 1.3 s for 20k x 20k.
   /** @type {Map<string, Map<string, any>>} */
   const byIdByBucket = new Map();
-  for (const [id, rev] of Object.entries(revisions)) {
+  for (const [mapKey, rev] of Object.entries(revisions)) {
     if (!rev.deletedAt) continue;
+    const id = mapKey.startsWith(FAVORITE_KEY_PREFIX) ? mapKey.slice(FAVORITE_KEY_PREFIX.length) : mapKey;
     const key = buckets[/** @type {keyof typeof buckets} */ (rev.kind ?? "food")] ?? "food_entries";
     const list = doc[key] ?? (doc[key] = []);
     let byId = byIdByBucket.get(key);
@@ -872,4 +905,31 @@ export function liveRecipesFromSync(wires) {
         baseQuantityG: ing.base_quantity_g ?? null,
       })),
     }));
+}
+
+/**
+ * The recipe wire carries only macros, fiber, sugar and sodium per ingredient.
+ * Keep this device's other nutrients, or every sync strips them. Fields that
+ * are on the wire always come from `recipe`. Mirrors Android SyncRepository.
+ * @param {any} recipe
+ * @param {any} [local]
+ */
+export function reattachRecipeFields(recipe, local) {
+  if (!local) return recipe;
+  const byId = new Map((local.ingredients ?? []).map((/** @type {any} */ ing) => [ing.id, ing]));
+  return {
+    ...recipe,
+    ingredients: recipe.ingredients.map((/** @type {any} */ wire) => {
+      const own = byId.get(wire.id);
+      if (!own) return wire;
+      return {
+        ...wire,
+        // Android does not send the ingredient weight.
+        baseQuantityG: wire.baseQuantityG ?? own.baseQuantityG ?? null,
+        ...(own.baseMicros && {
+          baseMicros: { ...own.baseMicros, fiberG: wire.baseFiberG, sugarG: wire.baseSugarG, sodiumMg: wire.baseSodiumMg },
+        }),
+      };
+    }),
+  };
 }

@@ -6,6 +6,7 @@ import app.chompass.models.DailyFoodTotals
 import app.chompass.models.FoodEntry
 import app.chompass.models.FoodSource
 import app.chompass.models.PendingFoodAnalysisDraft
+import app.chompass.models.eaten
 import app.chompass.services.FoodImageStore
 import app.chompass.services.PerfLog
 import app.chompass.services.ReviewPrompter
@@ -46,7 +47,7 @@ internal fun yearMonthsOverlapping(start: LocalDate, end: LocalDate): List<YearM
 }
 
 /**
- * One [DailyFoodTotals] row per calendar day that has at least one entry,
+ * One [DailyFoodTotals] row per calendar day that has at least one eaten entry,
  * preserving entry order within a day so the sums are bit-identical to the
  * old per-entry Progress grouping. Builds the aggregates cache (flippidity
  * C.1) from food month content; also used by the Progress screenshot preview.
@@ -58,7 +59,7 @@ internal fun aggregateFoodEntriesByDay(
     // Single accumulating pass: per-day addition order matches the old
     // per-field sumOf passes exactly, so totals stay bit-identical.
     val byDay = LinkedHashMap<LocalDate, DailyTotalsAccumulator>()
-    for (entry in entries) {
+    for (entry in entries.eaten()) {
         val day = entry.timestamp.atZone(zone).toLocalDate()
         byDay.getOrPut(day) { DailyTotalsAccumulator(day) }.add(entry)
     }
@@ -443,19 +444,29 @@ class FoodRepository(
         }
     }
 
-    suspend fun deleteEntry(entry: FoodEntry) {
-        // Drop the queue key under the retry mutex, before the local row
-        // disappears, so an in-flight retry cannot recreate Health Connect data.
-        healthRetry.forget(entry.id)
-        prefs.applyFoodEntryBucketChanges(removalIdsByMonth = mapOf(entry.month() to setOf(entry.id)))
-        sync?.tombstone(entry.id, "food")
+    suspend fun deleteEntry(entry: FoodEntry) = deleteEntries(listOf(entry))
+
+    /**
+     * Bulk delete (multi-select): one queue forget, one bucket write, one
+     * tombstone and one Health Connect delete per row — mirrors [deleteEntry].
+     */
+    suspend fun deleteEntries(entries: List<FoodEntry>) {
+        if (entries.isEmpty()) return
+        // Drop the queue keys under the retry mutex, before the local rows
+        // disappear, so an in-flight retry cannot recreate Health Connect data.
+        healthRetry.forgetAll(entries.map { it.id })
+        prefs.applyFoodEntryBucketChanges(
+            removalIdsByMonth = entries.groupBy { it.month() }
+                .mapValues { (_, list) -> list.mapTo(mutableSetOf()) { it.id } },
+        )
+        entries.forEach { sync?.tombstone(it.id, "food") }
         onFoodChanged?.invoke()
-        // No image prune here: the 10 s undo snackbar can restore this row, and
-        // the restored entry still points at its JPEG. Orphans are cleaned by
-        // the app-start prune (ChompassApp) and by later writes that prune.
+        // No image prune here: the undo snackbar can restore these rows, and
+        // the restored entries still point at their JPEGs. Orphans are cleaned
+        // by the app-start prune (ChompassApp) and by later writes that prune.
         // Delete even when sync is off (iOS parity, best-effort) — a surviving
         // fudai-tagged record would resurrect through restoreFromHealthConnect.
-        health?.deleteNutrition(entry.id)
+        entries.forEach { health?.deleteNutrition(it.id) }
     }
 
     suspend fun replaceAll(entries: List<FoodEntry>) {
@@ -478,6 +489,7 @@ class FoodRepository(
         val incoming = entries.filter { existingIds.add(it.id) }
         if (incoming.isEmpty()) return 0
         prefs.applyFoodEntryBucketChanges(upsertsByMonth = incoming.groupBy { it.month() })
+        onFoodChanged?.invoke()
         return incoming.size
     }
 

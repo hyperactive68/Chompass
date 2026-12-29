@@ -88,6 +88,7 @@ import app.chompass.services.ai.nutritionAnsweredConstituentNames
 import app.chompass.services.ai.userMessage
 import app.chompass.services.ai.errorDetail
 import app.chompass.models.MicronutrientValues
+import app.chompass.models.eaten
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -102,11 +103,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1037,6 +1040,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun setForeground(value: Boolean) {
         foreground.value = value
         if (value) {
+            followMidnight()
             refreshWaterPlan()
             refreshFastingTick()
         }
@@ -1437,6 +1441,12 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         return true
     }
 
+    /**
+     * The "today" the selected day was last compared with, see [followMidnight].
+     * Declared above init: its fasting collector runs [followMidnight] at once.
+     */
+    private var followedToday = LocalDate.now()
+
     init {
         observePerfBench()
         // Debug-only Codeberg #84 repro: seed the meal-builder sheet with
@@ -1703,13 +1713,14 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             },
             container.prefs.waterFoodWaterEnabled,
             container.profileRepository.profile,
-            container.foodRepository.entriesForDate(LocalDate.now()),
+            _ui.map { it.today }.distinctUntilChanged()
+                .flatMapLatest { today -> container.foodRepository.entriesForDate(today) },
         ) { prefs, foodWater, profile, todayEntries ->
             if (!prefs.dynamicEnabled) {
                 prefs.manualGoalMl to false
             } else {
                 val todayFoodGrams = if (foodWater) {
-                    WaterGoalCalculator.estimateDiaryGrams(todayEntries)
+                    WaterGoalCalculator.estimateDiaryGrams(todayEntries.eaten())
                 } else {
                     0
                 }
@@ -1793,7 +1804,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         ) { entries, foodEntries, day ->
             val zone = ZoneId.systemDefault()
             val dayEntries = entries.filter { it.date.atZone(zone).toLocalDate() == day }
-            CaffeineEntry.dayCaffeineMg(foodEntries, dayEntries) to dayEntries
+            CaffeineEntry.dayCaffeineMg(foodEntries.eaten(), dayEntries) to dayEntries
         }
             .onEach { (total, dayEntries) ->
                 _ui.update { it.copy(caffeineTodayMg = total, caffeineTodayEntries = dayEntries) }
@@ -1915,6 +1926,25 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         refreshClock()
     }
 
+    /**
+     * Home open on today moves to the new day after midnight, so food, water
+     * and notes do not land on yesterday. A day the user picked stays, and an
+     * analysis or a multi-item meal in progress keeps its day until it is
+     * saved or dismissed. A session log time belonged to the old day: on the
+     * new one it would stamp entries hours into the future.
+     */
+    private fun followMidnight() {
+        val state = _ui.value
+        if (state.analyzing || state.pendingAnalysis != null || state.progressiveMeal?.items?.isNotEmpty() == true) return
+        val today = LocalDate.now()
+        val next = selectedDayAfterMidnight(_selectedDate.value, followedToday, today)
+        followedToday = today
+        if (next != _selectedDate.value) {
+            setLogTimeOverride(null)
+            setSelectedDate(next)
+        }
+    }
+
     /** Re-freeze the wall clock the [HomeUiState] getters read (A24). */
     private fun refreshClock() {
         val now = LocalTime.now()
@@ -1946,9 +1976,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         launchSafe { container.waterRepository.delete(id) }
     }
 
-    /** Saves (or, when blank, clears) the note for the selected day. */
-    fun setDailyNote(text: String) {
-        val day = _selectedDate.value
+    /** Saves (or, when blank, clears) the note for [day], the day the sheet was opened on. */
+    fun setDailyNote(day: LocalDate, text: String) {
         launchSafe {
             // Release-visible trace (Codeberg #203): a save that lands on another
             // day or never reaches the card leaves these lines in a logcat. Day and
@@ -1964,9 +1993,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** Clears the note for the selected day. */
-    fun clearDailyNote() {
-        val day = _selectedDate.value
+    /** Clears the note for [day]. */
+    fun clearDailyNote(day: LocalDate) {
         viewModelScope.launch { container.notesRepository.deleteNote(day) }
     }
 
@@ -2093,6 +2121,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             } else {
                 0L
             }
+            followMidnight()
             val clock = LocalTime.now()
             _ui.update {
                 it.copy(
@@ -3561,7 +3590,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             ?: return container.appContext.getString(R.string.finish_onboarding_hint)
         return container.foodAnalysis.suggestMealWhatIf(
             entry = entry,
-            dayEntries = snapshot.todayEntries,
+            dayEntries = snapshot.todayEntries.eaten(),
             profile = profile,
             weightMetric = snapshot.weightMetric,
             resolved = snapshot.resolvedDayTargets,
@@ -3981,19 +4010,29 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
      */
     private val pendingCaffeineRelinks = mutableMapOf<UUID, List<UUID>>()
 
-    fun deleteEntry(entry: FoodEntry) {
+    fun deleteEntry(entry: FoodEntry) = deleteEntries(listOf(entry))
+
+    fun deleteEntries(entries: List<FoodEntry>) {
+        if (entries.isEmpty()) return
         launchSafe {
-            container.foodRepository.deleteEntry(entry)
-            val cleared = container.caffeineRepository.clearLinkedFood(entry.id)
-            if (cleared.isNotEmpty()) pendingCaffeineRelinks[entry.id] = cleared
+            container.foodRepository.deleteEntries(entries)
+            for (entry in entries) {
+                val cleared = container.caffeineRepository.clearLinkedFood(entry.id)
+                if (cleared.isNotEmpty()) pendingCaffeineRelinks[entry.id] = cleared
+            }
         }
     }
 
-    fun restoreEntry(entry: FoodEntry) {
+    fun restoreEntry(entry: FoodEntry) = restoreEntries(listOf(entry))
+
+    fun restoreEntries(entries: List<FoodEntry>) {
+        if (entries.isEmpty()) return
         launchSafe {
-            container.foodRepository.addEntry(entry)
-            val cleared = pendingCaffeineRelinks.remove(entry.id)
-            if (!cleared.isNullOrEmpty()) container.caffeineRepository.relinkFood(cleared, entry.id)
+            container.foodRepository.addEntries(entries)
+            for (entry in entries) {
+                val cleared = pendingCaffeineRelinks.remove(entry.id)
+                if (!cleared.isNullOrEmpty()) container.caffeineRepository.relinkFood(cleared, entry.id)
+            }
         }
     }
 
@@ -4218,6 +4257,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         selectedServingQuantity: Double? = null,
         logTime: LocalTime,
         mealPrep: Boolean = false,
+        day: LocalDate = _selectedDate.value,
     ) {
         if (_ui.value.saving) return
         viewModelScope.launch {
@@ -4225,6 +4265,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             _ui.update { it.copy(saving = true) }
             try {
                 val entry = persistManualEntry(
+                    day = day,
                     name = name,
                     calories = calories,
                     protein = protein,
@@ -4256,6 +4297,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
      * one bulk paste still get distinct identities.
      */
     private suspend fun persistManualEntry(
+        day: LocalDate,
         name: String,
         calories: Int,
         protein: Double,
@@ -4271,6 +4313,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         mealPrep: Boolean = false,
     ): FoodEntry {
         val entry = buildManualEntry(
+            day = day,
             name = name,
             calories = calories,
             protein = protein,
@@ -4298,6 +4341,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
      * distinct identities without re-reading the diary per row.
      */
     private fun buildManualEntry(
+        day: LocalDate = _selectedDate.value,
         name: String,
         calories: Int,
         protein: Double,
@@ -4317,7 +4361,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         takenNames += uniqueName.trim().lowercase()
         val stampNow = Instant.now()
         val stamp = timestampForLogging(
-            _selectedDate.value,
+            day,
             stampNow,
             ZoneId.systemDefault(),
             logTime,

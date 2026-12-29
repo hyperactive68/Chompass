@@ -4,7 +4,7 @@
  * AI path pins customCalories from the model; without a configured provider the caller
  * should fall back to clearing customCalories (live formula targets).
  */
-import { PROVIDERS, resolveProviderModel, assertCleartextAllowed } from "./providers.js";
+import { PROVIDERS, resolveProviderModel, assertCleartextAllowed, newSessionId, isDeepSeekHost } from "./providers.js";
 import { prefs } from "../db.js";
 import { loadProviderKey, listConfiguredProviders } from "./key-storage.js";
 import { t } from "../i18n/index.js";
@@ -18,6 +18,8 @@ import {
   dailyTargets,
   proteinGoal,
   clampAutoCalories,
+  thinLogsBandCalories,
+  trustEmpiricalLogs,
   safetyFloorKcal,
   effectiveProteinG,
   proteinTargetBasisKg,
@@ -188,7 +190,7 @@ export function parseGoalCalculation(text) {
 /**
  * @param {Object} args
  * @param {keyof typeof PROVIDERS} args.providerId
- * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string}} args.config
+ * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string, sessionId?: string}} args.config
  * @param {UserProfile} args.profile
  * @param {WeightForecast|null} [args.forecast]
  * @param {boolean} [args.heightMetric]
@@ -224,6 +226,11 @@ export async function calculateGoalsWithAi({
   }
   assertCleartextAllowed(config.baseUrl, appPrefs.allowInsecureHttp === true);
   config = { ...config, model: resolveProviderModel(providerId, config.model, "primary") };
+  if (isDeepSeekHost(config.baseUrl)) {
+    // DeepSeek reads a missing effort as "thinking off", so pass an explicit one on.
+    config.reasoningEffort = appPrefs.openrouterReasoningEffort || "auto";
+  }
+  config = { ...config, sessionId: config.sessionId || newSessionId() };
 
   const prompt = buildCalculateGoalsPrompt(profile, forecast, heightMetric, weightMetric);
   let systemPrompt =
@@ -243,7 +250,28 @@ export async function calculateGoalsWithAi({
     signal,
   });
   const parsed = parseGoalCalculation(response.text);
-  return { ...parsed, calories: clampAutoCalories(parsed.calories, profile) };
+  const clamped = { ...parsed, calories: clampAutoCalories(parsed.calories, profile) };
+  // A locked calorie target is not replaced by this answer (applyingAiGoals keeps the
+  // pin), so the band has nothing to guard. Mirrors Android's caloriesLocked early return.
+  if (profile.caloriesLocked) return clamped;
+  // AI-RECALC thin-logs band (mirrors Android's SMART-tier guard): with logs too thin to
+  // trust, the calories stay within 12% of the formula target. The PWA has no measured
+  // maintenance, so the formula target is its only anchor.
+  if (trustEmpiricalLogs(forecast, safetyFloorKcal(profile))) return clamped;
+  return thinLogsPulled(clamped, formulaDailyCalories(profile));
+}
+
+/**
+ * Pull a thin-logs answer into the band around the app's own target. The model's reason and
+ * day-type rows go with its number: they describe a target that is not saved.
+ * @param {GoalCalculation} result
+ * @param {number} anchorCalories
+ * @returns {GoalCalculation}
+ */
+function thinLogsPulled(result, anchorCalories) {
+  const calories = thinLogsBandCalories(result.calories, anchorCalories);
+  if (calories === result.calories) return result;
+  return { ...result, calories, reason: null, profiles: [] };
 }
 
 /**

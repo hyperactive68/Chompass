@@ -13,6 +13,7 @@ import {
   calculateGoalsWithAi,
 } from "../ai/calculate-goals.js";
 import { PROVIDERS } from "../ai/providers.js";
+import { clampAutoCalories, thinLogsBandCalories } from "../chompass-core/formulas.js";
 
 test("parseGoalCalculation_clampsRanges", () => {
   const goals = parseGoalCalculation(
@@ -290,10 +291,106 @@ test("calculateGoalsWithAi_leavesCapToProviderDefault", async () => {
   assert.equal(requests[0].maxTokens, undefined);
 });
 
+test("calculateGoalsWithAi_passesTheEffortToDeepSeekOnly", async () => {
+  const original = PROVIDERS.openai_compatible.send;
+  /** @type {any[]} */
+  const efforts = [];
+  PROVIDERS.openai_compatible.send = async (config) => {
+    efforts.push(config.reasoningEffort);
+    return { text: `{"calories":2600,"protein":140,"carbs":300,"fat":80,"reason":"ok"}`, toolCalls: [] };
+  };
+  try {
+    for (const baseUrl of ["https://api.deepseek.com", "https://llm.example.test/v1"]) {
+      await calculateGoalsWithAi({
+        providerId: "openai_compatible",
+        config: { apiKey: "test-key", model: "m", baseUrl },
+        profile: bandProfile,
+        prefsOverride: /** @type {any} */ ({ aiFeaturesEnabled: true, openrouterReasoningEffort: "high" }),
+      });
+    }
+  } finally {
+    PROVIDERS.openai_compatible.send = original;
+  }
+  assert.deepEqual(efforts, ["high", undefined]);
+});
+
 test("parseGoalCalculation rejects unparseable text", () => {
   assert.throws(() => parseGoalCalculation("not json"), /Could not parse goal calculation/);
 });
 
 test("parseGoalCalculation rejects a reply without calories", () => {
   assert.throws(() => parseGoalCalculation('{"protein":140}'), /missing calories/);
+});
+
+/** 180 cm, 80 kg, 30-year-old male maintaining: BMR 1780, formula target 2607 (shared goldens). */
+const bandProfile = /** @type {any} */ ({
+  sex: "male",
+  age: 30,
+  heightCm: 180,
+  weightKg: 80,
+  activityLevel: "moderate",
+  goal: "maintain",
+  weeklyChangeKg: null,
+  ketoMode: false,
+  customCalories: null,
+});
+/** Two weigh-ins over four days and two logged days: too thin to trust. */
+const thinForecast = /** @type {any} */ ({ weightEntriesUsed: 2, weightSpanDays: 4, daysOfFoodData: 2, loggedDayAvgCalories: 2290, avgDailyCalories: 2290, observedWeeklyChangeKg: -0.5 });
+/** Six weigh-ins over 20 days, ten logged days, losing 0.5 kg/week on 2290: implied 2840, above the floor. */
+const trustedForecast = /** @type {any} */ ({ weightEntriesUsed: 6, weightSpanDays: 20, daysOfFoodData: 10, loggedDayAvgCalories: 2290, avgDailyCalories: 2290, observedWeeklyChangeKg: -0.5 });
+
+/**
+ * @param {string} reply
+ * @param {any} forecast
+ * @param {any} [profile]
+ * @returns {Promise<import("../ai/calculate-goals.js").GoalCalculation>}
+ */
+async function answerWith(reply, forecast, profile = bandProfile) {
+  const original = PROVIDERS.anthropic.send;
+  PROVIDERS.anthropic.send = async () => ({ text: reply });
+  try {
+    return await calculateGoalsWithAi({
+      providerId: "anthropic",
+      config: { apiKey: "test-key", model: "claude-haiku-4-5" },
+      profile,
+      forecast,
+      prefsOverride: /** @type {any} */ ({ aiFeaturesEnabled: true }),
+    });
+  } finally {
+    PROVIDERS.anthropic.send = original;
+  }
+}
+
+test("calculateGoalsWithAi_thinLogsKeepAnswerWithinBandOfFormula", async () => {
+  const result = await answerWith(
+    `{"calories":1300,"protein":136,"carbs":257,"fat":45,"reason":"far below","profiles":[{"id":"rest","calories":1300,"protein_g":136,"carbs_g":257,"fat_g":45}]}`,
+    thinForecast,
+  );
+  // CAL-SAFE lifts 1300 to the 1780 floor; the band then pulls it to 2607 − round(12% × 2607) = 2294.
+  const lifted = clampAutoCalories(1300, bandProfile);
+  const expected = thinLogsBandCalories(lifted, formulaDailyCalories(bandProfile));
+  assert.ok(expected > lifted);
+  assert.equal(result.calories, expected);
+  assert.equal(result.reason, null);
+  assert.deepEqual(result.profiles, []);
+});
+
+test("calculateGoalsWithAi_trustedLogsKeepTheModelAnswer", async () => {
+  const result = await answerWith(`{"calories":3200,"protein":160,"carbs":300,"fat":80,"reason":"ok"}`, trustedForecast);
+  assert.equal(result.calories, 3200);
+  assert.equal(result.reason, "ok");
+});
+
+test("calculateGoalsWithAi_answerInsideTheBandIsUntouched", async () => {
+  const result = await answerWith(`{"calories":2450,"protein":136,"carbs":257,"fat":45,"reason":"ok"}`, thinForecast);
+  assert.equal(result.calories, 2450);
+  assert.equal(result.reason, "ok");
+});
+
+test("calculateGoalsWithAi_lockedCaloriesSkipTheBand", async () => {
+  // The pin survives applyingAiGoals whatever the answer says, so the band has nothing to guard.
+  const locked = { ...bandProfile, customCalories: 1900, caloriesLocked: true };
+  const result = await answerWith(`{"calories":3200,"protein":160,"carbs":300,"fat":80,"reason":"ok"}`, thinForecast, /** @type {any} */ (locked));
+  assert.equal(result.calories, 3200);
+  assert.equal(result.reason, "ok");
 });

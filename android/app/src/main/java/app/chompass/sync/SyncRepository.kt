@@ -26,6 +26,7 @@ import app.chompass.models.DailyNote
 import app.chompass.models.FoodEntry
 import app.chompass.models.GoalJournal
 import app.chompass.models.NicotineEntry
+import app.chompass.models.Recipe
 import app.chompass.models.WaterEntry
 import app.chompass.models.WeightEntry
 import java.time.Instant
@@ -80,7 +81,7 @@ class SyncRepository(
 
     private suspend fun revisionsLocked(): MutableMap<String, SyncRevision> {
         revisionsCache?.let { return it }
-        val loaded = prefs.syncRevisions.first().toMutableMap()
+        val loaded = separateFavoriteRevisions(prefs.syncRevisions.first()).toMutableMap()
         revisionsCache = loaded
         return loaded
     }
@@ -122,11 +123,19 @@ class SyncRepository(
         }
     }
 
-    /** Replace the whole revision map (sync apply / backfill) and persist now. */
-    private suspend fun replaceRevisions(revisions: Map<String, SyncRevision>) {
+    /** Revisions written since the [baseline] copy was taken. */
+    private suspend fun revisionsChangedSince(baseline: Map<String, SyncRevision>): Map<String, SyncRevision> =
+        revisionsMutex.withLock { revisionsLocked().filter { (key, revision) -> baseline[key] != revision } }
+
+    /**
+     * Replace the revision map after a sync apply and persist now. Edits and
+     * deletes recorded since [baseline] stay, or the next sync reverts them.
+     */
+    private suspend fun replaceRevisions(revisions: Map<String, SyncRevision>, baseline: Map<String, SyncRevision>) {
         revisionsFlushJob?.cancel()
         revisionsMutex.withLock {
-            revisionsCache = revisions.toMutableMap()
+            val changed = revisionsLocked().filter { (key, revision) -> baseline[key] != revision }
+            revisionsCache = (revisions + changed).toMutableMap()
             revisionsDirty = true
         }
         flushRevisions()
@@ -161,7 +170,7 @@ class SyncRepository(
         if (!syncConfigured()) return
         val now = Instant.now().toString()
         revisionsMutex.withLock {
-            revisionsLocked()[id.toString()] = SyncRevision(
+            revisionsLocked()[SyncDocument.revisionKey(id.toString(), kind)] = SyncRevision(
                 updatedAt = now,
                 deletedAt = if (deleted) now else null,
                 kind = kind,
@@ -473,9 +482,8 @@ class SyncRepository(
         }
 
         // Downloads: refs advertised for entries without local bytes.
-        val foodNow = prefs.foodEntries.first()
-        val downloadedFood = mutableListOf<FoodEntry>()
-        for (entry in foodNow) {
+        val downloadedFood = mutableMapOf<UUID, DownloadedPhoto>()
+        for (entry in prefs.foodEntries.first()) {
             val ref = entry.photoFilenames.firstOrNull() ?: continue
             if (entry.imageFilename != null) continue
             val bytes = try {
@@ -483,19 +491,17 @@ class SyncRepository(
             } catch (t: Throwable) {
                 continue // transient GET failure: ref stays, retried next sync
             } ?: continue // 404: keep the ref, never drop it
+            // The row may have been deleted or given its own photo meanwhile.
+            if (prefs.foodEntries.first().none { it.id == entry.id && it.awaitsPhoto(ref) }) continue
             val stored = store.storeBytes(bytes, entry.id) ?: continue
-            downloadedFood += entry.copy(imageFilename = stored)
+            downloadedFood[entry.id] = DownloadedPhoto(ref, stored)
             cached += ref // the bytes came from the server — no re-upload needed
         }
-        if (downloadedFood.isNotEmpty()) {
-            val byId = downloadedFood.associateBy { it.id }
-            prefs.replaceAllFoodEntries(foodNow.map { byId[it.id] ?: it })
-        }
+        attachDownloadedFoodPhotos(downloadedFood)
 
         // Same for favorites (own rows, own photos).
-        val favoritesNow = prefs.favoriteFoodEntries.first()
-        val downloadedFavorites = mutableListOf<FoodEntry>()
-        for (entry in favoritesNow) {
+        val downloadedFavorites = mutableMapOf<UUID, DownloadedPhoto>()
+        for (entry in prefs.favoriteFoodEntries.first()) {
             val ref = entry.photoFilenames.firstOrNull() ?: continue
             if (entry.imageFilename != null) continue
             val bytes = try {
@@ -503,21 +509,18 @@ class SyncRepository(
             } catch (t: Throwable) {
                 continue
             } ?: continue
+            if (prefs.favoriteFoodEntries.first().none { it.id == entry.id && it.awaitsPhoto(ref) }) continue
             val stored = store.storeBytes(bytes, entry.id) ?: continue
-            downloadedFavorites += entry.copy(imageFilename = stored)
+            downloadedFavorites[entry.id] = DownloadedPhoto(ref, stored)
             cached += ref
         }
-        if (downloadedFavorites.isNotEmpty()) {
-            val byId = downloadedFavorites.associateBy { it.id }
-            prefs.setFavoritesAtomic(favoritesNow.map { byId[it.id] ?: it })
-        }
+        attachDownloadedFavoritePhotos(downloadedFavorites)
 
         // Uploads: local bytes not known to be on the server yet.
-        val refTouchUpdates = mutableListOf<Pair<UUID, String>>()
-        val refsUpdatedFood = mutableListOf<FoodEntry>()
-        val refsUpdatedFavorites = mutableListOf<FoodEntry>()
+        val refsUpdatedFood = mutableMapOf<UUID, UploadedPhoto>()
+        val refsUpdatedFavorites = mutableMapOf<UUID, UploadedPhoto>()
 
-        suspend fun uploadFor(entries: List<FoodEntry>, kind: String, collect: (FoodEntry) -> Unit): Boolean {
+        suspend fun uploadFor(entries: List<FoodEntry>, uploaded: MutableMap<UUID, UploadedPhoto>): Boolean {
             for (entry in entries) {
                 val filename = entry.imageFilename ?: continue
                 val file = store.file(filename)
@@ -548,25 +551,71 @@ class SyncRepository(
                 // Stamp the ref only after a successful PUT; a changed photo
                 // (re-pick overwrites the file) moves to the fresh ref.
                 if (entry.photoFilenames.firstOrNull() != ref) {
-                    collect(entry.copy(photoFilenames = listOf(ref)))
-                    refTouchUpdates += entry.id to kind
+                    uploaded[entry.id] = UploadedPhoto(filename, ref)
                 }
             }
             return false
         }
 
-        if (uploadFor(prefs.foodEntries.first(), "food") { refsUpdatedFood += it }) return true
-        if (refsUpdatedFood.isNotEmpty()) {
-            val byId = refsUpdatedFood.associateBy { it.id }
-            prefs.replaceAllFoodEntries(prefs.foodEntries.first().map { byId[it.id] ?: it })
-        }
-        if (uploadFor(prefs.favoriteFoodEntries.first(), "favorite") { refsUpdatedFavorites += it }) return true
-        if (refsUpdatedFavorites.isNotEmpty()) {
-            val byId = refsUpdatedFavorites.associateBy { it.id }
-            prefs.setFavoritesAtomic(prefs.favoriteFoodEntries.first().map { byId[it.id] ?: it })
-        }
-        if (refTouchUpdates.isNotEmpty()) touchMany(refTouchUpdates)
+        if (uploadFor(prefs.foodEntries.first(), refsUpdatedFood)) return true
+        stampUploadedFoodRefs(refsUpdatedFood)
+        if (uploadFor(prefs.favoriteFoodEntries.first(), refsUpdatedFavorites)) return true
+        stampUploadedFavoriteRefs(refsUpdatedFavorites)
         return false
+    }
+
+    internal data class DownloadedPhoto(val ref: String, val filename: String)
+    internal data class UploadedPhoto(val filename: String, val ref: String)
+
+    private fun FoodEntry.awaitsPhoto(ref: String): Boolean =
+        imageFilename == null && photoFilenames.firstOrNull() == ref
+
+    // Photo transfers take as long as the network does, so the four writers
+    // below patch only the photo fields of the rows as they are *now*. Writing
+    // back the list read before the transfer reverted every entry logged,
+    // edited or deleted meanwhile.
+
+    internal suspend fun attachDownloadedFoodPhotos(photos: Map<UUID, DownloadedPhoto>) {
+        patchFoodRows { row ->
+            photos[row.id]?.takeIf { row.awaitsPhoto(it.ref) }?.let { row.copy(imageFilename = it.filename) }
+        }
+    }
+
+    internal suspend fun attachDownloadedFavoritePhotos(photos: Map<UUID, DownloadedPhoto>) {
+        patchFavoriteRows { row ->
+            photos[row.id]?.takeIf { row.awaitsPhoto(it.ref) }?.let { row.copy(imageFilename = it.filename) }
+        }
+    }
+
+    internal suspend fun stampUploadedFoodRefs(photos: Map<UUID, UploadedPhoto>) {
+        val stamped = patchFoodRows { row ->
+            photos[row.id]?.takeIf { row.imageFilename == it.filename }?.let { row.copy(photoFilenames = listOf(it.ref)) }
+        }
+        // Only rows that still exist: touching a deleted id would replace its tombstone.
+        touchMany(stamped.map { it to "food" })
+    }
+
+    internal suspend fun stampUploadedFavoriteRefs(photos: Map<UUID, UploadedPhoto>) {
+        val stamped = patchFavoriteRows { row ->
+            photos[row.id]?.takeIf { row.imageFilename == it.filename }?.let { row.copy(photoFilenames = listOf(it.ref)) }
+        }
+        touchMany(stamped.map { it to "favorite" })
+    }
+
+    private suspend fun patchFoodRows(patch: (FoodEntry) -> FoodEntry?): List<UUID> {
+        val patched = prefs.foodEntries.first().mapNotNull(patch)
+        if (patched.isEmpty()) return emptyList()
+        prefs.applyFoodEntryBucketChanges(upsertsByMonth = patched.groupBy { it.timestamp.monthBucket() })
+        return patched.map { it.id }
+    }
+
+    private suspend fun patchFavoriteRows(patch: (FoodEntry) -> FoodEntry?): List<UUID> {
+        val changed = mutableListOf<UUID>()
+        val next = prefs.favoriteFoodEntries.first().map { row ->
+            patch(row)?.also { changed += row.id } ?: row
+        }
+        if (changed.isNotEmpty()) prefs.setFavoritesAtomic(next)
+        return changed
     }
 
     suspend fun touch(id: UUID, kind: String) {
@@ -584,7 +633,7 @@ class SyncRepository(
         revisionsMutex.withLock {
             val cache = revisionsLocked()
             updates.forEach { (id, kind) ->
-                cache[id.toString()] = SyncRevision(updatedAt = now, deletedAt = null, kind = kind)
+                cache[SyncDocument.revisionKey(id.toString(), kind)] = SyncRevision(updatedAt = now, deletedAt = null, kind = kind)
             }
             revisionsDirty = true
         }
@@ -618,14 +667,9 @@ class SyncRepository(
      * timestamp fallbacks. Runs only at sync time, never on the save path.
      */
     private suspend fun backfillRevisionsIfNeeded() {
-        val revisions = currentRevisions().toMutableMap()
-        var changed = false
+        val rows = mutableListOf<Pair<UUID, String>>()
         fun track(id: UUID, kind: String) {
-            val key = id.toString()
-            if (key !in revisions) {
-                revisions[key] = SyncRevision(updatedAt = Instant.now().toString(), deletedAt = null, kind = kind)
-                changed = true
-            }
+            rows += id to kind
         }
         prefs.foodEntries.first().forEach { track(it.id, "food") }
         prefs.favoriteFoodEntries.first().forEach { track(it.id, "favorite") }
@@ -638,7 +682,19 @@ class SyncRepository(
         prefs.nicotineEntries.first().forEach { track(it.id, "nicotine") }
         prefs.caffeineEntries.first().forEach { track(it.id, "caffeine") }
         prefs.recipes.first().forEach { track(it.id, "recipe") }
-        if (changed) replaceRevisions(revisions)
+        val now = Instant.now().toString()
+        // Checked against the live map: a row deleted since the reads above
+        // already has its tombstone there.
+        revisionsMutex.withLock {
+            val cache = revisionsLocked()
+            for ((id, kind) in rows) {
+                val key = SyncDocument.revisionKey(id.toString(), kind)
+                if (key in cache) continue
+                cache[key] = SyncRevision(updatedAt = now, deletedAt = null, kind = kind)
+                revisionsDirty = true
+            }
+        }
+        flushRevisions()
     }
 
     /** Tombstones every live sync row so a later sync of the same file cannot restore a wipe. */
@@ -693,6 +749,65 @@ class SyncRepository(
         return kept + wipeTombstones(rows, now.toString())
     }
 
+    /**
+     * Tombstones every food row and persists them. "Clear food log" calls this
+     * before it clears the rows: without the tombstones the next sync merges
+     * the server's rows back in, and after a kill in between it finishes the
+     * clear. Like a single delete, a no-op while WebDAV is not set up, so a
+     * sync file can still restore the log there.
+     */
+    suspend fun tombstoneFoodLog(now: Instant = Instant.now()) {
+        if (!syncConfigured()) return
+        val tombstones = wipeTombstones(prefs.foodEntries.first().map { it.id to "food" }, now.toString())
+        revisionsMutex.withLock {
+            revisionsLocked().putAll(tombstones)
+            revisionsDirty = true
+        }
+        flushRevisions()
+    }
+
+    /**
+     * Revisions written after the [local] export the merge started from and
+     * newer than what [merged] says about the same row: a delete or edit made
+     * while the round-trip was in flight. Their rows must keep local state.
+     */
+    private fun revisionsNewerThanMerge(
+        current: Map<String, SyncRevision>,
+        local: SyncDocument.Parsed?,
+        merged: SyncDocument.Parsed,
+    ): Map<String, SyncRevision> {
+        if (local == null) return emptyMap()
+        val exported = wireUpdatedAt(local)
+        val incoming = wireUpdatedAt(merged)
+        return current.filter { (id, revision) ->
+            val exportedAt = exported[id]
+            val incomingAt = incoming[id]
+            val changedSinceExport = when {
+                exportedAt != null -> SyncMerge.compareUpdatedAt(revision.updatedAt, exportedAt) > 0
+                // Not exported: a new row, or one logged and deleted since. A live
+                // revision for a row only the server has is stale, not an edit.
+                else -> revision.deletedAt != null || incomingAt == null
+            }
+            changedSinceExport &&
+                (incomingAt == null || SyncMerge.compareUpdatedAt(revision.updatedAt, incomingAt) > 0)
+        }
+    }
+
+    private fun wireUpdatedAt(doc: SyncDocument.Parsed): Map<String, String> = buildMap {
+        doc.foodEntries.forEach { put(it.id, it.updatedAt) }
+        doc.favorites.forEach { put(SyncDocument.revisionKey(it.id, "favorite"), it.updatedAt) }
+        doc.weights.forEach { put(it.id, it.updatedAt) }
+        doc.bodyFats.forEach { put(it.id, it.updatedAt) }
+        doc.measurements.forEach { put(it.id, it.updatedAt) }
+        doc.compositions.forEach { put(it.id, it.updatedAt) }
+        doc.water.forEach { put(it.id, it.updatedAt) }
+        doc.dailyNotes.forEach { put(it.id, it.updatedAt) }
+        doc.nicotine.forEach { put(it.id, it.updatedAt) }
+        doc.caffeine.forEach { put(it.id, it.updatedAt) }
+        doc.recipes.forEach { put(it.id, it.updatedAt) }
+        doc.goalJournal.forEach { put(it.id, it.updatedAt) }
+    }
+
     internal suspend fun applyMergedDocument(
         jsonText: String,
         zone: ZoneId,
@@ -704,9 +819,16 @@ class SyncRepository(
         }
         val doc = parsed.parsed
         val revisionMap = mutableMapOf<String, SyncRevision>()
+        val baseline = currentRevisions()
+        // Rows the user edited or deleted since the export. Refreshed before
+        // each dataset, because logging goes on while the merge is applied.
+        var keepLocal = revisionsNewerThanMerge(baseline, local, doc)
+        suspend fun refreshKeepLocal() {
+            keepLocal = keepLocal + revisionsChangedSince(baseline)
+        }
 
         fun track(id: String, updatedAt: String, deletedAt: String?, kind: String) {
-            revisionMap[id] = SyncRevision(updatedAt, deletedAt, kind)
+            revisionMap[SyncDocument.revisionKey(id, kind)] = SyncRevision(updatedAt, deletedAt, kind)
         }
 
         // `imageFilename` never rides the wire (local bytes only); emoji only
@@ -717,80 +839,93 @@ class SyncRepository(
         val localFood = prefs.foodEntries.first().associateBy { it.id }
         val localFavorites = prefs.favoriteFoodEntries.first().associateBy { it.id }
 
+        refreshKeepLocal()
         val liveFood = doc.foodEntries.mapNotNull { wire ->
             track(wire.id, wire.updatedAt, wire.deletedAt, "food")
-            wire.entry?.let { reattachLocalFields(it, localFood) }
+            wire.entry?.takeIf { wire.id !in keepLocal }?.let { reattachLocalFields(it, localFood) }
         }
-        applyMergedFoodBuckets(liveFood, local?.foodEntries?.map { it.id }.orEmpty())
+        applyMergedFoodBuckets(liveFood, local?.foodEntries?.map { it.id }.orEmpty() - keepLocal.keys)
 
+        refreshKeepLocal()
         val liveFavorites = doc.favorites.mapNotNull { wire ->
             track(wire.id, wire.updatedAt, wire.deletedAt, "favorite")
-            wire.entry?.let { reattachLocalFields(it, localFavorites) }
+            wire.entry?.takeIf { SyncDocument.revisionKey(wire.id, "favorite") !in keepLocal }?.let { reattachLocalFields(it, localFavorites) }
         }
         prefs.setFavoritesAtomic(
             mergeBlobWithDropSet(
                 prefs.favoriteFoodEntries.first(),
-                local?.favorites?.map { it.id }.orEmpty(),
+                local?.favorites?.map { it.id }.orEmpty()
+                    .filter { SyncDocument.revisionKey(it, "favorite") !in keepLocal },
                 liveFavorites,
             ) { it.id },
         )
 
+        refreshKeepLocal()
         val liveWeights = doc.weights.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "weight")
-            it.entry
+            it.entry?.takeIf { _ -> it.id !in keepLocal }
         }
-        applyMergedWeightBuckets(liveWeights, local?.weights?.map { it.id }.orEmpty())
+        applyMergedWeightBuckets(liveWeights, local?.weights?.map { it.id }.orEmpty() - keepLocal.keys)
 
+        refreshKeepLocal()
         val liveBodyFat = doc.bodyFats.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "bodyfat")
-            it.entry
+            it.entry?.takeIf { _ -> it.id !in keepLocal }
         }
-        applyMergedBodyFatBuckets(liveBodyFat, local?.bodyFats?.map { it.id }.orEmpty())
+        applyMergedBodyFatBuckets(liveBodyFat, local?.bodyFats?.map { it.id }.orEmpty() - keepLocal.keys)
 
+        refreshKeepLocal()
         val liveMeasures = doc.measurements.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "measure")
-            it.entry
+            it.entry?.takeIf { _ -> it.id !in keepLocal }
         }
-        applyMergedMeasurementBuckets(liveMeasures, local?.measurements?.map { it.id }.orEmpty())
+        applyMergedMeasurementBuckets(liveMeasures, local?.measurements?.map { it.id }.orEmpty() - keepLocal.keys)
 
+        refreshKeepLocal()
         val liveCompositions = doc.compositions.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "composition")
-            it.entry
+            it.entry?.takeIf { _ -> it.id !in keepLocal }
         }
-        applyMergedCompositionBuckets(liveCompositions, local?.compositions?.map { it.id }.orEmpty())
+        applyMergedCompositionBuckets(liveCompositions, local?.compositions?.map { it.id }.orEmpty() - keepLocal.keys)
 
+        refreshKeepLocal()
         val liveWater = doc.water.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "water")
-            it.entry
+            it.entry?.takeIf { _ -> it.id !in keepLocal }
         }
-        applyMergedWaterBuckets(liveWater, local?.water?.map { it.id }.orEmpty())
+        applyMergedWaterBuckets(liveWater, local?.water?.map { it.id }.orEmpty() - keepLocal.keys)
 
+        refreshKeepLocal()
         val liveNotes = doc.dailyNotes.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "daily_note")
-            it.entry
+            it.entry?.takeIf { _ -> it.id !in keepLocal }
         }
-        applyMergedNoteBuckets(liveNotes, local?.dailyNotes?.map { it.id }.orEmpty())
+        applyMergedNoteBuckets(liveNotes, local?.dailyNotes?.map { it.id }.orEmpty() - keepLocal.keys)
 
+        refreshKeepLocal()
         val liveNicotine = doc.nicotine.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "nicotine")
-            it.entry
+            it.entry?.takeIf { _ -> it.id !in keepLocal }
         }
-        applyMergedNicotineBuckets(liveNicotine, local?.nicotine?.map { it.id }.orEmpty())
+        applyMergedNicotineBuckets(liveNicotine, local?.nicotine?.map { it.id }.orEmpty() - keepLocal.keys)
 
+        refreshKeepLocal()
         val liveCaffeine = doc.caffeine.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "caffeine")
-            it.entry
+            it.entry?.takeIf { _ -> it.id !in keepLocal }
         }
-        applyMergedCaffeineBuckets(liveCaffeine, local?.caffeine?.map { it.id }.orEmpty())
+        applyMergedCaffeineBuckets(liveCaffeine, local?.caffeine?.map { it.id }.orEmpty() - keepLocal.keys)
 
+        refreshKeepLocal()
+        val localRecipes = prefs.recipes.first().associateBy { it.id }
         val liveRecipes = doc.recipes.mapNotNull {
             track(it.id, it.updatedAt, it.deletedAt, "recipe")
-            it.entry
+            it.entry?.takeIf { _ -> it.id !in keepLocal }?.let { recipe -> reattachRecipeFields(recipe, localRecipes) }
         }
         prefs.setRecipes(
             mergeBlobWithDropSet(
                 prefs.recipes.first(),
-                local?.recipes?.map { it.id }.orEmpty(),
+                local?.recipes?.map { it.id }.orEmpty() - keepLocal.keys,
                 liveRecipes,
             ) { it.id },
         )
@@ -809,7 +944,7 @@ class SyncRepository(
         )
         prefs.setGoalJournal(mergedJournal)
 
-        replaceRevisions(revisionMap)
+        replaceRevisions(revisionMap + keepLocal, baseline)
         SyncResult.Success(appContext.getString(R.string.sync_success_applied))
     }
 
@@ -825,7 +960,7 @@ class SyncRepository(
         prefs.applyWeightBucketChanges(
             upsertsByMonth = live.groupBy { it.date.monthBucket() },
             removalIdsByMonth = removalsByMonth(
-                current, drop, idOf = { it.id }, monthOf = { it.date.monthBucket() },
+                current, drop, live, idOf = { it.id }, monthOf = { it.date.monthBucket() },
             ),
         )
     }
@@ -836,7 +971,7 @@ class SyncRepository(
         prefs.applyBodyFatBucketChanges(
             upsertsByMonth = live.groupBy { it.date.monthBucket() },
             removalIdsByMonth = removalsByMonth(
-                current, drop, idOf = { it.id }, monthOf = { it.date.monthBucket() },
+                current, drop, live, idOf = { it.id }, monthOf = { it.date.monthBucket() },
             ),
         )
     }
@@ -847,7 +982,7 @@ class SyncRepository(
         prefs.applyMeasurementBucketChanges(
             upsertsByMonth = live.groupBy { it.date.monthBucket() },
             removalIdsByMonth = removalsByMonth(
-                current, drop, idOf = { it.id }, monthOf = { it.date.monthBucket() },
+                current, drop, live, idOf = { it.id }, monthOf = { it.date.monthBucket() },
             ),
         )
     }
@@ -858,7 +993,7 @@ class SyncRepository(
         prefs.applyCompositionBucketChanges(
             upsertsByMonth = live.groupBy { it.date.monthBucket() },
             removalIdsByMonth = removalsByMonth(
-                current, drop, idOf = { it.id }, monthOf = { it.date.monthBucket() },
+                current, drop, live, idOf = { it.id }, monthOf = { it.date.monthBucket() },
             ),
         )
     }
@@ -869,7 +1004,7 @@ class SyncRepository(
         prefs.applyFoodEntryBucketChanges(
             upsertsByMonth = live.groupBy { it.timestamp.monthBucket() },
             removalIdsByMonth = removalsByMonth(
-                current, drop, idOf = { it.id }, monthOf = { it.timestamp.monthBucket() },
+                current, drop, live, idOf = { it.id }, monthOf = { it.timestamp.monthBucket() },
             ),
         )
     }
@@ -880,7 +1015,7 @@ class SyncRepository(
         prefs.applyWaterBucketChanges(
             upsertsByMonth = live.groupBy { it.date.monthBucket() },
             removalIdsByMonth = removalsByMonth(
-                current, drop, idOf = { it.id }, monthOf = { it.date.monthBucket() },
+                current, drop, live, idOf = { it.id }, monthOf = { it.date.monthBucket() },
             ),
         )
     }
@@ -891,7 +1026,7 @@ class SyncRepository(
         prefs.applyNoteBucketChanges(
             upsertsByMonth = live.groupBy { YearMonth.from(it.date) },
             removalIdsByMonth = removalsByMonth(
-                current, drop, idOf = { it.id }, monthOf = { YearMonth.from(it.date) },
+                current, drop, live, idOf = { it.id }, monthOf = { YearMonth.from(it.date) },
             ),
         )
     }
@@ -902,7 +1037,7 @@ class SyncRepository(
         prefs.applyNicotineBucketChanges(
             upsertsByMonth = live.groupBy { it.date.monthBucket() },
             removalIdsByMonth = removalsByMonth(
-                current, drop, idOf = { it.id }, monthOf = { it.date.monthBucket() },
+                current, drop, live, idOf = { it.id }, monthOf = { it.date.monthBucket() },
             ),
         )
     }
@@ -913,7 +1048,7 @@ class SyncRepository(
         prefs.applyCaffeineBucketChanges(
             upsertsByMonth = live.groupBy { it.date.monthBucket() },
             removalIdsByMonth = removalsByMonth(
-                current, drop, idOf = { it.id }, monthOf = { it.date.monthBucket() },
+                current, drop, live, idOf = { it.id }, monthOf = { it.date.monthBucket() },
             ),
         )
     }
@@ -944,11 +1079,14 @@ private fun uuidDropSet(localIds: Collection<String>, mergedLiveIds: Collection<
 private fun <T> removalsByMonth(
     current: List<T>,
     dropIds: Set<UUID>,
+    live: List<T>,
     idOf: (T) -> UUID,
     monthOf: (T) -> YearMonth,
 ): Map<YearMonth, Set<UUID>> {
-    if (dropIds.isEmpty()) return emptyMap()
-    return current.filter { idOf(it) in dropIds }
+    // A row whose date moved to another month on another device: the upsert
+    // writes the new month only, so the copy in the old month must go.
+    val liveMonths = live.associate { idOf(it) to monthOf(it) }
+    return current.filter { row -> idOf(row) in dropIds || liveMonths[idOf(row)].let { it != null && it != monthOf(row) } }
         .groupBy(monthOf)
         .mapValues { (_, rows) -> rows.map(idOf).toSet() }
 }
@@ -968,6 +1106,35 @@ internal fun reattachLocalFields(entry: FoodEntry, local: Map<UUID, FoodEntry>):
         imageFilename = entry.imageFilename ?: localEntry.imageFilename,
         emoji = entry.emoji ?: localEntry.emoji,
         photoFilenames = entry.photoFilenames.ifEmpty { localEntry.photoFilenames },
+        // `planned` is not on the wire: without this a sync turns plans into eaten food.
+        planned = localEntry.planned,
+    )
+}
+
+/**
+ * The recipe wire carries only macros, fiber, sugar and sodium per ingredient.
+ * Keep this device's other nutrients, emoji and display amounts, or every sync
+ * strips them. Fields that are on the wire always come from [recipe].
+ */
+internal fun reattachRecipeFields(recipe: Recipe, local: Map<UUID, Recipe>): Recipe {
+    val localRecipe = local[recipe.id] ?: return recipe
+    val localIngredients = localRecipe.ingredients.associateBy { it.id }
+    return recipe.copy(
+        emoji = localRecipe.emoji,
+        servingsPerRecipe = localRecipe.servingsPerRecipe,
+        ingredients = recipe.ingredients.map { wire ->
+            localIngredients[wire.id]?.copy(
+                name = wire.name,
+                baseCalories = wire.baseCalories,
+                baseProtein = wire.baseProtein,
+                baseCarbs = wire.baseCarbs,
+                baseFat = wire.baseFat,
+                quantityScale = wire.quantityScale,
+                baseFiber = wire.baseFiber,
+                baseSugar = wire.baseSugar,
+                baseSodium = wire.baseSodium,
+            ) ?: wire
+        },
     )
 }
 
@@ -975,7 +1142,26 @@ internal fun reattachLocalFields(entry: FoodEntry, local: Map<UUID, FoodEntry>):
 internal fun wipeTombstones(rows: List<Pair<UUID, String>>, now: String): Map<String, SyncRevision> {
     val out = LinkedHashMap<String, SyncRevision>()
     for ((id, kind) in rows) {
-        out[id.toString()] = SyncRevision(updatedAt = now, deletedAt = now, kind = kind)
+        out[SyncDocument.revisionKey(id.toString(), kind)] = SyncRevision(updatedAt = now, deletedAt = now, kind = kind)
+    }
+    return out
+}
+
+/**
+ * Moves favorites stored under a plain row id to their own key, see
+ * [SyncDocument.revisionKey]. A live one also stands in for the diary row it
+ * shared the id with, whose own revision it had overwritten.
+ */
+internal fun separateFavoriteRevisions(stored: Map<String, SyncRevision>): Map<String, SyncRevision> {
+    val out = LinkedHashMap<String, SyncRevision>(stored.size)
+    for ((key, revision) in stored) {
+        val ownKey = SyncDocument.revisionKey(key.substringAfter(':'), revision.kind)
+        if (ownKey == key) {
+            out[key] = revision
+            continue
+        }
+        if (ownKey !in stored) out[ownKey] = revision
+        if (revision.deletedAt == null) out[key] = revision.copy(kind = "food")
     }
     return out
 }

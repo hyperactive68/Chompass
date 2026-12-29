@@ -25,7 +25,13 @@
         "estimatedDailyActiveCalories": 828,
         "sedentaryCalorieBudget": 1779,
         "proteinGoal": 128,
-        "fatGoal": 58
+        "fatGoal": 58,
+        "targets": {
+          "calories": 2607,
+          "proteinG": 128,
+          "carbsG": 393,
+          "fatG": 58
+        }
       }
     },
     {
@@ -187,6 +193,431 @@
         "bmrTol": 0.5,
         "calorieAdjustment": -1100,
         "dailyCalories": 1674
+      }
+    },
+    {
+      "id": "targets_pinnedCalories2000",
+      "note": "P 1.6*80; F max(0.6*80, 2000*0.2/9=44); C (2000-512-432)/4",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": false,
+        "customCalories": 2000
+      },
+      "expect": {
+        "targets": {
+          "calories": 2000,
+          "proteinG": 128,
+          "carbsG": 264,
+          "fatG": 48
+        }
+      }
+    },
+    {
+      "id": "targets_pinnedCalories3200",
+      "note": "P 1.6*80; F 3200*0.2/9=71.1; C (3200-512-639)/4=512.25",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": false,
+        "customCalories": 3200
+      },
+      "expect": {
+        "targets": {
+          "calories": 3200,
+          "proteinG": 128,
+          "carbsG": 512,
+          "fatG": 71
+        }
+      }
+    },
+    {
+      "id": "targets_pinnedCalories_pinnedProtein",
+      "note": "C (2000-600-432)/4",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": false,
+        "customCalories": 2000,
+        "customProtein": 150
+      },
+      "expect": {
+        "targets": {
+          "calories": 2000,
+          "proteinG": 150,
+          "carbsG": 242,
+          "fatG": 48
+        }
+      }
+    },
+    {
+      "id": "targets_pinnedCalories_pinnedProteinAndFat",
+      "note": "C (2000-600-630)/4=192.5",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": false,
+        "customCalories": 2000,
+        "customProtein": 150,
+        "customFat": 70
+      },
+      "expect": {
+        "targets": {
+          "calories": 2000,
+          "proteinG": 150,
+          "carbsG": 192,
+          "fatG": 70
+        }
+      }
+    },
+    {
+      "id": "targets_pinnedCalories_pinnedCarbs_fatFills",
+      "note": "P 1.6*80; F fills: (2000-600-512)/9=98.7",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": false,
+        "customCalories": 2000,
+        "customCarbs": 150
+      },
+      "expect": {
+        "targets": {
+          "calories": 2000,
+          "proteinG": 128,
+          "carbsG": 150,
+          "fatG": 98
+        }
+      }
+    },
+    {
+      "id": "targets_pinnedCalories_pinnedProteinAndCarbs_fatFills",
+      "note": "F fills: (2000-600-600)/9=88.9",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": false,
+        "customCalories": 2000,
+        "customProtein": 150,
+        "customCarbs": 150
+      },
+      "expect": {
+        "targets": {
+          "calories": 2000,
+          "proteinG": 150,
+          "carbsG": 150,
+          "fatG": 88
+        }
+      }
+    },
+    {
+      "id": "targets_pinnedCalories_pinnedCarbsAndFat_noAbsorber",
+      "note": "P stays at 1.6*80; nothing is left to absorb, so the macros sum to 1742",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": false,
+        "customCalories": 2000,
+        "customCarbs": 150,
+        "customFat": 70
+      },
+      "expect": {
+        "targets": {
+          "calories": 2000,
+          "proteinG": 128,
+          "carbsG": 150,
+          "fatG": 70
+        }
+      }
+    },
+    {
+      "id": "targets_pinnedCalories_pinnedCarbs_proteinYields",
+      "note": "2000-1200=800 left; F at its floor 48; P (800-432)/4",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": false,
+        "customCalories": 2000,
+        "customCarbs": 300
+      },
+      "expect": {
+        "targets": {
+          "calories": 2000,
+          "proteinG": 92,
+          "carbsG": 300,
+          "fatG": 48
+        }
+      }
+    },
+    {
+      "id": "targets_infeasibleTarget_proteinYields",
+      "note": "512+432 > 800; F at its floor 48; P (800-432)/4",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": false,
+        "customCalories": 800
+      },
+      "expect": {
+        "targets": {
+          "calories": 800,
+          "proteinG": 92,
+          "carbsG": 0,
+          "fatG": 48
+        }
+      }
+    },
+    {
+      "id": "targets_infeasibleTarget_pinnedProtein",
+      "note": "P pinned leaves 100 kcal; F 100/9=11.1 breaks its floor",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": false,
+        "customCalories": 900,
+        "customProtein": 200
+      },
+      "expect": {
+        "targets": {
+          "calories": 900,
+          "proteinG": 200,
+          "carbsG": 0,
+          "fatG": 11
+        }
+      }
+    },
+    {
+      "id": "targets_keto_pinnedCalories2000",
+      "note": "C 30+2; F (2000-512-128)/9=151.1",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": true,
+        "customCalories": 2000
+      },
+      "expect": {
+        "targets": {
+          "calories": 2000,
+          "proteinG": 128,
+          "carbsG": 32,
+          "fatG": 151
+        }
+      }
+    },
+    {
+      "id": "targets_keto_pinnedCalories3200",
+      "note": "C 30+2; F (3200-512-128)/9=284.4",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": true,
+        "customCalories": 3200
+      },
+      "expect": {
+        "targets": {
+          "calories": 3200,
+          "proteinG": 128,
+          "carbsG": 32,
+          "fatG": 284
+        }
+      }
+    },
+    {
+      "id": "targets_keto_pinnedProtein",
+      "note": "C 30+2; F (2000-600-128)/9=141.3",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": true,
+        "customCalories": 2000,
+        "customProtein": 150
+      },
+      "expect": {
+        "targets": {
+          "calories": 2000,
+          "proteinG": 150,
+          "carbsG": 32,
+          "fatG": 141
+        }
+      }
+    },
+    {
+      "id": "targets_keto_infeasibleTarget",
+      "note": "C 30+2; F at its floor 48; P (900-128-432)/4",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": true,
+        "customCalories": 900
+      },
+      "expect": {
+        "targets": {
+          "calories": 900,
+          "proteinG": 85,
+          "carbsG": 32,
+          "fatG": 48
+        }
+      }
+    },
+    {
+      "id": "targets_keto_infeasibleTarget_pinnedFat",
+      "note": "C 30+2; P (900-128-270)/4=125.5",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": true,
+        "customCalories": 900,
+        "customFat": 30
+      },
+      "expect": {
+        "targets": {
+          "calories": 900,
+          "proteinG": 125,
+          "carbsG": 32,
+          "fatG": 30
+        }
+      }
+    },
+    {
+      "id": "targets_proteinRate_roundsGrams",
+      "note": "P 1.9*70.3=133.57; F 2000*0.2/9=44.4; C (2000-536-396)/4",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 70.3,
+        "bodyFatPercentage": null,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": false,
+        "customCalories": 2000,
+        "proteinTargetMode": "gPerKgTotal",
+        "proteinGramsPerKg": 1.9
+      },
+      "expect": {
+        "targets": {
+          "calories": 2000,
+          "proteinG": 134,
+          "carbsG": 267,
+          "fatG": 44
+        }
+      }
+    },
+    {
+      "id": "targets_proteinRateLbm_measuredLeanMassWins",
+      "note": "P 2.0*62 measured, not 2.0*60 from body fat; C (2000-496-432)/4",
+      "profile": {
+        "sex": "male",
+        "age": 30,
+        "heightCm": 180,
+        "weightKg": 80,
+        "bodyFatPercentage": 0.25,
+        "activityLevel": "moderate",
+        "goal": "maintain",
+        "weeklyChangeKg": null,
+        "ketoMode": false,
+        "measuredLeanMassKg": 62.0,
+        "customCalories": 2000,
+        "proteinTargetMode": "gPerKgLbm",
+        "proteinGramsPerKg": 2.0
+      },
+      "expect": {
+        "targets": {
+          "calories": 2000,
+          "proteinG": 124,
+          "carbsG": 268,
+          "fatG": 48
+        }
       }
     },
     {
@@ -423,6 +854,72 @@
       "expect": {
         "kg": null
       }
+    },
+    {
+      "id": "thinLogsBand_insideKeepsModel",
+      "kind": "thinLogsBand",
+      "input": { "modelCalories": 2450, "anchorCalories": 2500 },
+      "expect": { "calories": 2450 }
+    },
+    {
+      "id": "thinLogsBand_farBelowPullsToLowEdge",
+      "kind": "thinLogsBand",
+      "input": { "modelCalories": 1300, "anchorCalories": 2500 },
+      "expect": { "calories": 2200 }
+    },
+    {
+      "id": "thinLogsBand_farAbovePullsToHighEdge",
+      "kind": "thinLogsBand",
+      "input": { "modelCalories": 2900, "anchorCalories": 2500 },
+      "expect": { "calories": 2800 }
+    },
+    {
+      "id": "thinLogsBand_marginRoundsToNearestKcal",
+      "kind": "thinLogsBand",
+      "input": { "modelCalories": 3000, "anchorCalories": 1983 },
+      "expect": { "calories": 2221 }
+    },
+    {
+      "id": "empiricalGate_thinWeighIns",
+      "kind": "empiricalGate",
+      "input": { "weightEntriesUsed": 2, "weightSpanDays": 20, "daysOfFoodData": 10, "loggedDayAvgCalories": 2290, "avgDailyCalories": 2290, "observedWeeklyChangeKg": -0.5, "bmr": 1753 },
+      "expect": { "trustEmpirical": false }
+    },
+    {
+      "id": "empiricalGate_thinSpan",
+      "kind": "empiricalGate",
+      "input": { "weightEntriesUsed": 5, "weightSpanDays": 10, "daysOfFoodData": 10, "loggedDayAvgCalories": 2290, "avgDailyCalories": 2290, "observedWeeklyChangeKg": -0.5, "bmr": 1753 },
+      "expect": { "trustEmpirical": false }
+    },
+    {
+      "id": "empiricalGate_thinFoodDays",
+      "kind": "empiricalGate",
+      "input": { "weightEntriesUsed": 5, "weightSpanDays": 20, "daysOfFoodData": 2, "loggedDayAvgCalories": 2290, "avgDailyCalories": 2290, "observedWeeklyChangeKg": -0.5, "bmr": 1753 },
+      "expect": { "trustEmpirical": false }
+    },
+    {
+      "id": "empiricalGate_usableLogsAreTrusted",
+      "kind": "empiricalGate",
+      "input": { "weightEntriesUsed": 6, "weightSpanDays": 20, "daysOfFoodData": 10, "loggedDayAvgCalories": 2290, "avgDailyCalories": 2290, "observedWeeklyChangeKg": -0.5, "bmr": 1753 },
+      "expect": { "trustEmpirical": true }
+    },
+    {
+      "id": "empiricalGate_usableWithoutTrendIsTrusted",
+      "kind": "empiricalGate",
+      "input": { "weightEntriesUsed": 6, "weightSpanDays": 20, "daysOfFoodData": 10, "loggedDayAvgCalories": 2290, "avgDailyCalories": 2290, "observedWeeklyChangeKg": null, "bmr": 1753 },
+      "expect": { "trustEmpirical": true }
+    },
+    {
+      "id": "empiricalGate_impliedBelowFloor",
+      "kind": "empiricalGate",
+      "input": { "weightEntriesUsed": 6, "weightSpanDays": 20, "daysOfFoodData": 10, "loggedDayAvgCalories": 2000, "avgDailyCalories": 2000, "observedWeeklyChangeKg": 0.5, "bmr": 1753 },
+      "expect": { "trustEmpirical": false }
+    },
+    {
+      "id": "empiricalGate_zeroLoggedAvgFallsBackToCalendarAvg",
+      "kind": "empiricalGate",
+      "input": { "weightEntriesUsed": 6, "weightSpanDays": 20, "daysOfFoodData": 10, "loggedDayAvgCalories": 0, "avgDailyCalories": 2000, "observedWeeklyChangeKg": 0.5, "bmr": 1753 },
+      "expect": { "trustEmpirical": false }
     }
   ]
 }

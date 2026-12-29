@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Today
@@ -118,6 +119,7 @@ import app.chompass.models.HomeTrackerPosition
 import app.chompass.models.HomeTopNutrient
 import app.chompass.models.MilkKind
 import app.chompass.models.WaterEntry
+import app.chompass.models.eaten
 import app.chompass.services.FillGapsFeature
 import app.chompass.services.FoodPhotoSession
 import app.chompass.services.MealShare
@@ -898,7 +900,8 @@ fun HomeScreen(
                                 ),
                                 current = current,
                                 goal = goal,
-                                fatFloor = nutrient == HomeTopNutrient.FAT,
+                                fatFloor = nutrient == HomeTopNutrient.FAT ||
+                                    nutrient == HomeTopNutrient.FIBER,
                                 isEnergy = nutrient == HomeTopNutrient.CALORIES,
                                 unit = stringResource(nutrient.unitRes),
                                 accentColor = nutrientAccentColor(nutrient),
@@ -1177,13 +1180,38 @@ fun HomeScreen(
                 }
                 FloatingActionButton(
                     onClick = {
+                        val entries = selectedEntries
+                        selectedEntryIds = emptySet()
+                        vm.deleteEntries(entries)
+                        scope.launch {
+                            val result = snackbarHostState.showSnackbar(
+                                message = foodRemovedMessage,
+                                actionLabel = undoLabel,
+                                duration = SnackbarDuration.Long,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                vm.restoreEntries(entries)
+                            }
+                        }
+                    },
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = stringResource(R.string.action_delete),
+                    )
+                }
+                FloatingActionButton(
+                    onClick = {
                         vm.clearCopiedEntries()
                         selectedEntryIds = emptySet()
                         resetPasteTargets()
                         showPasteActions = false
                     },
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ) {
                     Icon(
                         Icons.Filled.Close,
@@ -1904,6 +1932,9 @@ fun HomeScreen(
     }
 
     if (showManual) {
+        // Pinned with the dialog's log time: Home can move to the next day
+        // while it is open.
+        val manualDay = rememberSaveable { ui.date }
         ManualEntryDialog(
             isSaving = ui.saving,
             initialMealType = suggestedSlotFor(
@@ -1929,6 +1960,7 @@ fun HomeScreen(
                         servingGrams, unitOptions, selUnit, selQty,
                         logTime,
                         mealPrep = mealPrep,
+                        day = manualDay,
                     )
                 }
             }
@@ -2438,7 +2470,7 @@ fun HomeScreen(
             null
         }
         NutritionDetailSheet(
-            entries = if (nutritionDetailScope == "day") ui.todayEntries else mealGroup?.entries.orEmpty(),
+            entries = if (nutritionDetailScope == "day") ui.todayEntries.eaten() else mealGroup?.entries.orEmpty(),
             profile = ui.profile,
             resolved = resolvedTargets,
             homeTopNutrients = ui.homeTopNutrients,
@@ -2579,7 +2611,7 @@ fun HomeScreen(
             profile = ui.profile,
             resolved = resolvedTargets,
             optionalGoals = ui.optionalNutrientGoals,
-            dayEntries = ui.todayEntries,
+            dayEntries = ui.todayEntries.eaten(),
             isSaving = ui.saving,
             inferringUnits = ui.inferringUnits,
             analysisPhase = ui.analysisPhase,
@@ -2935,7 +2967,7 @@ internal fun HomeScreenPreviewContent(
                                     } else {
                                         nutrient.goal(previewResolvedTargets, ui.profile, ui.optionalNutrientGoals, ui.macroGoalScale)
                                     },
-                                    fatFloor = nutrient == HomeTopNutrient.FAT,
+                                    fatFloor = nutrient == HomeTopNutrient.FAT || nutrient == HomeTopNutrient.FIBER,
                                     isEnergy = nutrient == HomeTopNutrient.CALORIES,
                                     unit = stringResource(nutrient.unitRes),
                                     accentColor = nutrientAccentColor(nutrient),

@@ -71,8 +71,8 @@ android {
         applicationId = "app.chompass"
         minSdk = 26
         targetSdk = 36
-        versionCode = 131
-        versionName = "6.6.2"
+        versionCode = 133
+        versionName = "6.6.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         if (releaseAbi != null) {

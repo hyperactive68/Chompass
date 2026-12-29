@@ -1,7 +1,7 @@
 // @ts-check
 // Diary-oriented food analysis (photo or text) — separate from Coach chat.
 // Always returns a proposal object for entry-form review; never writes.
-import { PROVIDERS, resolveProviderModel, resolveVisionModel, assertCleartextAllowed } from "./providers.js";
+import { PROVIDERS, resolveProviderModel, resolveVisionModel, assertCleartextAllowed, newSessionId } from "./providers.js";
 import { prefs } from "../db.js";
 import { loadProviderKey } from "./key-storage.js";
 import { guessMealTypeFromPrefs } from "../meal-schedule.js";
@@ -27,9 +27,12 @@ import {
 // from analysis-phase.js directly; tests and callers may still use these).
 export { ANALYSIS_PHASE, ANALYSIS_PHASE_STEPS, isAbortError, phaseLabel };
 
+/** EU labels print salt in grams; sodium is about 400 mg per gram of salt. */
+const SALT_RULE = "If a nutrition label in the photo prints salt but no sodium, give sodium as 400 mg per gram of salt.";
+
 const SYSTEM_BASE = `You estimate nutrition for a food diary app. Reply with ONLY a single JSON object (no markdown), using this shape:
 {"name":"string","mealType":"breakfast"|"lunch"|"dinner"|"snack","calories":number,"proteinG":number,"carbsG":number,"fatG":number,"quantityG":number|null,"note":string|null,"fiberG":number|null,"sugarG":number|null,"addedSugarG":number|null,"saturatedFatG":number|null,"sodiumMg":number|null,"potassiumMg":number|null,"calciumMg":number|null,"ironMg":number|null,"vitaminCMg":number|null,"vitaminDMcg":number|null,"cholesterolMg":number|null,"omega3G":number|null,"caffeineMg":number|null}
-Include micronutrients when you can estimate them confidently; use null when unsure. Prefer the meal type that fits the current local time if unclear. When multiple photos are provided, treat them as angles of the same meal and produce one estimate.`;
+Include micronutrients when you can estimate them confidently; use null when unsure. ${SALT_RULE} Prefer the meal type that fits the current local time if unclear. When multiple photos are provided, treat them as angles of the same meal and produce one estimate.`;
 
 const SYSTEM_CONSTITUENTS_PREFIX = `You estimate nutrition for a food diary app. Reply with ONLY a single JSON object (no markdown), using this shape:
 {"name":"string","mealType":"breakfast"|"lunch"|"dinner"|"snack","calories":number,"proteinG":number,"carbsG":number,"fatG":number,"quantityG":number|null,"note":string|null,"fiberG":number|null,"sugarG":number|null,"addedSugarG":number|null,"saturatedFatG":number|null,"sodiumMg":number|null,"potassiumMg":number|null,"calciumMg":number|null,"ironMg":number|null,"vitaminCMg":number|null,"vitaminDMcg":number|null,"cholesterolMg":number|null,"omega3G":number|null,"caffeineMg":number|null`;
@@ -40,7 +43,7 @@ const CONSTITUENT_ROW_MACROS =
 const CONSTITUENT_ROW_MICROS =
   `"constituents":[{"name":"...","calories":0,"protein":0.0,"carbs":0.0,"fat":0.0,"serving_size_grams":0.0,"emoji":"...","sugar":0.0,"added_sugar":0.0,"fiber":0.0,"saturated_fat":0.0,"monounsaturated_fat":0.0,"polyunsaturated_fat":0.0,"cholesterol":0.0,"sodium":0.0,"potassium":0.0,"trans_fat":0.0,"calcium":0.0,"iron":0.0,"magnesium":0.0,"zinc":0.0,"vitamin_a":0.0,"vitamin_c":0.0,"vitamin_d":0.0,"vitamin_b12":0.0,"vitamin_e":0.0,"vitamin_k":0.0,"folate":0.0,"omega_3":0.0,"unit_options":[]}]}`;
 
-const SYSTEM_CONSTITUENTS_RULE_MACROS = `Include micronutrients when you can estimate them confidently; use null when unsure. Prefer the meal type that fits the current local time if unclear. When multiple photos are provided, treat them as angles of the same meal and produce one estimate.
+const SYSTEM_CONSTITUENTS_RULE_MACROS = `Include micronutrients when you can estimate them confidently; use null when unsure. ${SALT_RULE} Prefer the meal type that fits the current local time if unclear. When multiple photos are provided, treat them as angles of the same meal and produce one estimate.
 constituents is optional. For multi-item meals, list each distinct edible item (egg, toast, butter, drink, side) with its own macros, serving_size_grams, and unit_options when a non-gram unit is obvious. Keep top-level fields as the meal total. Constituent grams MUST sum to quantityG within ±5%. Constituent calories/protein/carbs/fat MUST each sum to the matching meal total within ±5%. Include every named or clearly implied edible item; do not invent extras. Use [] for a single undivided food. unit_options entries look like {"unit":"slice","quantity":2,"grams_per_unit":180}; never use g/grams as a unit.`;
 
 const SYSTEM_CONSTITUENTS_RULE_MICROS =
@@ -68,10 +71,25 @@ function constituentMicrosEnabled(appPrefs, model) {
   return mealConstituentsEnabled(appPrefs) && !isSmallCloudModel(model);
 }
 
+/** @param {unknown} v */
+const isNumeric = (v) => v != null && String(v).trim() !== "" && Number.isFinite(Number(v));
+
+/**
+ * A reply without a calorie number would log as 0 kcal, so it counts as
+ * unparseable. An explicit 0 is valid (water, diet soda); calories with no
+ * macro at all are not an estimate either. Mirrors Android FoodJsonParser.
+ * Fill replies skip this check: they may carry only the missing fields.
+ * @param {Record<string, unknown>} parsed
+ */
+export function hasUsableEnergy(parsed) {
+  if (!isNumeric(parsed.calories)) return false;
+  return Number(parsed.calories) <= 0 || [parsed.proteinG, parsed.carbsG, parsed.fatG].some(isNumeric);
+}
+
 /**
  * @param {Object} args
  * @param {keyof typeof PROVIDERS} args.providerId
- * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string}} args.config
+ * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string, sessionId?: string}} args.config
  * @param {string} [args.text]
  * @param {string} [args.productContext] OFF barcode soft context for the user message
  * @param {{mimeType: string, base64: string}} [args.image]
@@ -111,6 +129,7 @@ export async function analyzeFoodEntry({
     if (fbId === providerId || !PROVIDERS[fbId]) throw primaryErr;
     const fbConfig = await loadProviderKey(/** @type {import('./key-storage.js').ProviderId} */ (fbId));
     if (!fbConfig) throw primaryErr;
+    assertCleartextAllowed(fbConfig.baseUrl, appPrefs.allowInsecureHttp === true);
     if (appPrefs.fallbackAiModel) fbConfig.model = appPrefs.fallbackAiModel;
     fbConfig.model = resolveProviderModel(fbId, fbConfig.model, "fallback");
     return runAnalyze(fbId, fbConfig, text, productContext, imageList, appPrefs, signal, onPhase, onPartial);
@@ -119,7 +138,7 @@ export async function analyzeFoodEntry({
 
 /**
  * @param {keyof typeof PROVIDERS} providerId
- * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string}} config
+ * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string, sessionId?: string}} config
  * @param {string|undefined} text
  * @param {string|undefined} productContext
  * @param {{mimeType: string, base64: string}[]} imageList
@@ -136,6 +155,7 @@ async function runAnalyze(providerId, config, text, productContext, imageList, a
   if (providerId === "openai_compatible") {
     config.reasoningEffort = appPrefs.openrouterReasoningEffort || "auto";
   }
+  config = { ...config, sessionId: config.sessionId || newSessionId() };
   if (imageList.length) {
     config.model = resolveVisionModel(providerId, config.visionModel, config.model);
   }
@@ -197,7 +217,7 @@ async function runAnalyze(providerId, config, text, productContext, imageList, a
     if (signal?.aborted) throw abortError();
     onPhase?.(ANALYSIS_PHASE.PARSING);
     const parsed = parseJsonObject(response.text);
-    if (!parsed) throw new Error(t("errors.parse_estimate"));
+    if (!parsed || !hasUsableEnergy(parsed)) throw new Error(t("errors.parse_estimate"));
     return parsed;
   };
 
@@ -284,7 +304,7 @@ async function runAnalyze(providerId, config, text, productContext, imageList, a
  *
  * @param {Object} args
  * @param {keyof typeof PROVIDERS} args.providerId
- * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string}} args.config
+ * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string, sessionId?: string}} args.config
  * @param {import('../chompass-core/models.js').FoodEntry} args.entry
  * @param {AbortSignal} [args.signal]
  * @param {(phase: string) => void} [args.onPhase]
@@ -321,7 +341,7 @@ export async function fillFoodEntry({
  *
  * @param {Object} args
  * @param {keyof typeof PROVIDERS} args.providerId
- * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string}} args.config
+ * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string, sessionId?: string}} args.config
  * @param {import('../chompass-core/models.js').FoodEntry} args.entry
  * @param {AbortSignal} [args.signal]
  * @param {(phase: string) => void} [args.onPhase]
@@ -341,14 +361,14 @@ export async function reestimateEntry({
   if (appPrefs.aiFeaturesEnabled === false) throw new Error(t("errors.ai_features_disabled"));
   assertCleartextAllowed(config.baseUrl, appPrefs.allowInsecureHttp === true);
   return estimateWithFallback(
-    providerId, config, entry, appPrefs, signal, onPhase, onPartial, reestimateUserText(entry),
+    providerId, config, entry, appPrefs, signal, onPhase, onPartial, reestimateUserText(entry), true,
   );
 }
 
 /** Provider + fallback wrapper shared by the fill and recalculate entry calls. */
-async function estimateWithFallback(providerId, config, entry, appPrefs, signal, onPhase, onPartial, userText) {
+async function estimateWithFallback(providerId, config, entry, appPrefs, signal, onPhase, onPartial, userText, requireEnergy = false) {
   try {
-    return await runFill(providerId, config, entry, appPrefs, userText, signal, onPhase, onPartial);
+    return await runFill(providerId, config, entry, appPrefs, userText, signal, onPhase, onPartial, requireEnergy);
   } catch (primaryErr) {
     // Do not burn a fallback provider after the user cancelled / navigated away.
     if (isAbortError(primaryErr) || signal?.aborted) throw primaryErr;
@@ -357,9 +377,10 @@ async function estimateWithFallback(providerId, config, entry, appPrefs, signal,
     if (fbId === providerId || !PROVIDERS[fbId]) throw primaryErr;
     const fbConfig = await loadProviderKey(/** @type {import('./key-storage.js').ProviderId} */ (fbId));
     if (!fbConfig) throw primaryErr;
+    assertCleartextAllowed(fbConfig.baseUrl, appPrefs.allowInsecureHttp === true);
     if (appPrefs.fallbackAiModel) fbConfig.model = appPrefs.fallbackAiModel;
     fbConfig.model = resolveProviderModel(fbId, fbConfig.model, "fallback");
-    return runFill(fbId, fbConfig, entry, appPrefs, userText, signal, onPhase, onPartial);
+    return runFill(fbId, fbConfig, entry, appPrefs, userText, signal, onPhase, onPartial, requireEnergy);
   }
 }
 
@@ -506,15 +527,16 @@ function reestimateUserText(entry) {
 
 /**
  * @param {keyof typeof PROVIDERS} providerId
- * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string}} config
+ * @param {{apiKey: string, model?: string, baseUrl?: string, reasoningEffort?: string, visionModel?: string, sessionId?: string}} config
  * @param {import('../chompass-core/models.js').FoodEntry} entry
  * @param {import('../db.js').AppPrefs} appPrefs
  * @param {string} userText fill/recalculate user prompt
  * @param {AbortSignal} [signal]
  * @param {(phase: string) => void} [onPhase]
  * @param {(partial: import('./partial-json.js').PartialFoodEstimate) => void} [onPartial]
+ * @param {boolean} [requireEnergy] Recalculate replaces the calories, so a reply without them fails; Fill may omit them
  */
-async function runFill(providerId, config, entry, appPrefs, userText, signal, onPhase, onPartial) {
+async function runFill(providerId, config, entry, appPrefs, userText, signal, onPhase, onPartial, requireEnergy = false) {
   const provider = PROVIDERS[providerId];
   if (!provider) throw new Error(`Unknown AI provider "${providerId}"`);
   if (signal?.aborted) throw abortError();
@@ -522,6 +544,7 @@ async function runFill(providerId, config, entry, appPrefs, userText, signal, on
   if (providerId === "openai_compatible") {
     config.reasoningEffort = appPrefs.openrouterReasoningEffort || "auto";
   }
+  config = { ...config, sessionId: config.sessionId || newSessionId() };
   const constituentsOn = mealConstituentsEnabled(appPrefs);
   const microsOn = constituentMicrosEnabled(appPrefs, config.model);
 
@@ -566,7 +589,7 @@ async function runFill(providerId, config, entry, appPrefs, userText, signal, on
     if (signal?.aborted) throw abortError();
     onPhase?.(ANALYSIS_PHASE.PARSING);
     const parsed = parseJsonObject(response.text);
-    if (!parsed) throw new Error(t("errors.parse_estimate"));
+    if (!parsed || (requireEnergy && !hasUsableEnergy(parsed))) throw new Error(t("errors.parse_estimate"));
     return parsed;
   };
 

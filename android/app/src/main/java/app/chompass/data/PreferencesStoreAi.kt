@@ -628,6 +628,13 @@ internal fun effectiveMaxResponseTokens(profile: AiProfile?, global: Int): Int =
 internal fun effectiveReadTimeoutSeconds(profile: AiProfile?, global: Int): Int =
     profile?.readTimeoutSeconds?.let(::clampAiReadTimeoutSeconds) ?: clampAiReadTimeoutSeconds(global)
 
+/** Effective reasoning effort: per-profile override over the global. */
+private fun effectiveReasoningEffort(
+    profile: AiProfile,
+    global: OpenRouterReasoningEffort,
+): OpenRouterReasoningEffort =
+    profile.reasoningEffort?.let(OpenRouterReasoningEffort::fromStorage) ?: global
+
     // -- Serving unit inference --------------------------------------------
 internal val PreferencesStore.servingUnitInferenceModeImpl: Flow<ServingUnitInferenceMode> get() = dataStore.data.map { prefs ->
         ServingUnitInferenceMode.fromStorage(prefs[Keys.SERVING_UNIT_INFERENCE_MODE])
@@ -785,6 +792,8 @@ internal data class AiCallConfig(
     val globalReadTimeoutSeconds: Int,
     /** Raw global output-token cap; null keeps the provider/model-derived default. */
     val globalMaxResponseTokens: Int? = null,
+    /** Raw global reasoning effort, kept so [forProfile] can re-derive it. */
+    val globalReasoningEffort: OpenRouterReasoningEffort,
 ) {
     // Derived compat accessors: pre-profile call sites read provider/model/url
     // straight off the config snapshot.
@@ -802,15 +811,19 @@ internal data class AiCallConfig(
      * derivations are recomputed from the raw globals, so both legs share one
      * DataStore read and a settings write mid-call cannot tear them apart.
      */
-    fun forProfile(profile: AiProfile): AiCallConfig = copy(
-        profile = profile,
-        fallbackProfile = null,
-        maxResponseTokens = profile.maxResponseTokens?.let(::clampMaxResponseTokens)
-            ?: globalMaxResponseTokens?.let(::clampMaxResponseTokens)
-            ?: responseCapFor(profile.provider, reasoningEffort),
-        aiReadTimeoutSeconds = effectiveReadTimeoutSeconds(profile, globalReadTimeoutSeconds),
-        geminiGoogleSearch = profile.geminiGoogleSearch ?: globalGeminiGoogleSearch,
-    )
+    fun forProfile(profile: AiProfile): AiCallConfig {
+        val reasoningEffort = effectiveReasoningEffort(profile, globalReasoningEffort)
+        return copy(
+            profile = profile,
+            fallbackProfile = null,
+            maxResponseTokens = profile.maxResponseTokens?.let(::clampMaxResponseTokens)
+                ?: globalMaxResponseTokens?.let(::clampMaxResponseTokens)
+                ?: responseCapFor(profile.provider, reasoningEffort),
+            aiReadTimeoutSeconds = effectiveReadTimeoutSeconds(profile, globalReadTimeoutSeconds),
+            geminiGoogleSearch = profile.geminiGoogleSearch ?: globalGeminiGoogleSearch,
+            reasoningEffort = reasoningEffort,
+        )
+    }
 }
 
 /** In-memory stand-in used when the profile store is empty (pre-migration call). */
@@ -836,8 +849,8 @@ internal suspend fun PreferencesStore.aiCallConfigImpl(
     val fallbackProfile = profiles.firstOrNull {
         it.id.toString() == prefs[Keys.FALLBACK_AI_PROFILE_ID] && it.id != profile.id
     }
-    val reasoningEffort = profile.reasoningEffort?.let(OpenRouterReasoningEffort::fromStorage)
-        ?: OpenRouterReasoningEffort.fromStorage(prefs[Keys.OPENROUTER_REASONING_EFFORT])
+    val globalReasoningEffort = OpenRouterReasoningEffort.fromStorage(prefs[Keys.OPENROUTER_REASONING_EFFORT])
+    val reasoningEffort = effectiveReasoningEffort(profile, globalReasoningEffort)
     val globalGeminiGoogleSearch = prefs[Keys.GEMINI_GOOGLE_SEARCH_ENABLED] ?: false
     val globalReadTimeoutSeconds = prefs[Keys.AI_READ_TIMEOUT_SECONDS] ?: DEFAULT_AI_READ_TIMEOUT_SECONDS
     val globalMaxResponseTokens = prefs[Keys.MAX_RESPONSE_TOKENS]
@@ -858,5 +871,6 @@ internal suspend fun PreferencesStore.aiCallConfigImpl(
         globalGeminiGoogleSearch = globalGeminiGoogleSearch,
         globalReadTimeoutSeconds = globalReadTimeoutSeconds,
         globalMaxResponseTokens = globalMaxResponseTokens,
+        globalReasoningEffort = globalReasoningEffort,
     )
 }

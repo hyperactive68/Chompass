@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,10 +125,19 @@ internal fun DailyNoteSheet(
     day: LocalDate,
     initialText: String,
     onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-    onClear: () -> Unit,
+    onSave: (LocalDate, String) -> Unit,
+    onClear: (LocalDate) -> Unit,
 ) {
-    var text by remember(initialText) { mutableStateOf(initialText) }
+    // Pinned at open: Home can move to the next day, or a sync can deliver
+    // another version of the note, while the user is still typing.
+    val noteDay = rememberSaveable { day }
+    var text by rememberSaveable { mutableStateOf(initialText) }
+    var edited by rememberSaveable { mutableStateOf(false) }
+    // After a process restart the sheet is back before the note has loaded.
+    // Without this, Save would store the empty field over it.
+    LaunchedEffect(day, initialText) {
+        if (!edited && day == noteDay && initialText.isNotBlank()) text = initialText
+    }
     val sheetState = rememberChompassSheetState()
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -138,10 +148,10 @@ internal fun DailyNoteSheet(
         keyboardController?.show()
     }
 
-    val dayLabel = remember(day) {
+    val dayLabel = remember(noteDay) {
         DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
             .withLocale(Locale.getDefault())
-            .format(day)
+            .format(noteDay)
     }
 
     ChompassBottomSheet(
@@ -182,7 +192,12 @@ internal fun DailyNoteSheet(
 
                 ChompassTextField(
                     value = text,
-                    onValueChange = { if (it.length <= DailyNote.MAX_TEXT_LENGTH) text = it },
+                    onValueChange = {
+                        if (it.length <= DailyNote.MAX_TEXT_LENGTH) {
+                            text = it
+                            edited = true
+                        }
+                    },
                     placeholder = stringResource(R.string.note_placeholder),
                     singleLine = false,
                     minLines = 4,
@@ -214,7 +229,7 @@ internal fun DailyNoteSheet(
                 if (initialText.isNotBlank()) {
                     OutlinedButton(
                         onClick = {
-                            onClear()
+                            onClear(noteDay)
                             onDismiss()
                         },
                         modifier = Modifier.weight(1f),
@@ -226,7 +241,7 @@ internal fun DailyNoteSheet(
                     text = stringResource(R.string.action_save),
                     modifier = Modifier.weight(1f),
                     onClick = {
-                        onSave(text)
+                        onSave(noteDay, text)
                         onDismiss()
                     },
                 )

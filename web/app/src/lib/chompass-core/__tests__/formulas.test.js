@@ -1,7 +1,7 @@
 // @ts-check
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bmr, tdee, dailyCalories, calorieAdjustment, proteinGoal, fatGoalStandard, dailyTargets, relativeFatMassPercent, safetyFloorKcal, safetyCeilingKcal, clampAutoCalories, bodyFatStale, bodyFatRecencyDays, effectiveBodyFatAccuracyPoints, effectiveBodyFatRepeatabilityPoints, estimatedSkeletalMuscleMassKg } from "../formulas.js";
+import { bmr, tdee, dailyCalories, calorieAdjustment, proteinGoal, fatGoalStandard, dailyTargets, relativeFatMassPercent, safetyFloorKcal, safetyCeilingKcal, clampAutoCalories, CALORIE_ABSOLUTE_FLOOR_KCAL, thinLogsBandCalories, trustEmpiricalLogs, bodyFatStale, bodyFatRecencyDays, effectiveBodyFatAccuracyPoints, effectiveBodyFatRepeatabilityPoints, estimatedSkeletalMuscleMassKg } from "../formulas.js";
 import { averageDailyIntake } from "../forecast.js";
 import { loadParityFixture } from "../../parity-fixtures.js";
 
@@ -45,6 +45,17 @@ for (const scenario of scenarios) {
       return;
     }
 
+    if (scenario.kind === "thinLogsBand") {
+      assert.equal(thinLogsBandCalories(scenario.input.modelCalories, scenario.input.anchorCalories), scenario.expect.calories);
+      return;
+    }
+    if (scenario.kind === "empiricalGate") {
+      const { weightEntriesUsed, weightSpanDays, daysOfFoodData, loggedDayAvgCalories, avgDailyCalories, observedWeeklyChangeKg, bmr: bmrKcal } = scenario.input;
+      const floor = Math.max(Math.round(bmrKcal), CALORIE_ABSOLUTE_FLOOR_KCAL);
+      const forecast = /** @type {any} */ ({ weightEntriesUsed, weightSpanDays, daysOfFoodData, loggedDayAvgCalories, avgDailyCalories, observedWeeklyChangeKg });
+      assert.equal(trustEmpiricalLogs(forecast, floor), scenario.expect.trustEmpirical);
+      return;
+    }
     const profile = scenario.profile;
     const expect = scenario.expect;
 
@@ -70,6 +81,9 @@ for (const scenario of scenarios) {
       const targets = dailyTargets(profile);
       if (expect.carbsGoal != null) assert.equal(targets.carbsG, expect.carbsGoal);
       if (expect.fatGoalMin != null) assert.ok(targets.fatG >= expect.fatGoalMin);
+    }
+    if (expect.targets != null) {
+      assert.deepEqual(dailyTargets(profile), expect.targets);
     }
     if (expect.estimatedDailyActiveCalories != null) {
       const active = Math.round(tdee(profile) - bmr(profile));

@@ -37,6 +37,8 @@ import {
   liveCaffeineFromSync,
   liveGoalJournalFromSync,
   liveRecipesFromSync,
+  reattachRecipeFields,
+  revisionKey,
 } from "./chompass-core/sync-format.js";
 import { mergeSyncDocuments, partitionLiveAndDeleted } from "./chompass-core/sync-merge.js";
 import { epochDayToIso, goalJournalIdFor } from "./chompass-core/macro-plan.js";
@@ -118,7 +120,7 @@ export async function applySyncDocument(doc) {
 
   const favPart = partitionLiveAndDeleted(doc.favorites ?? []);
   for (const row of doc.favorites ?? []) {
-    revisions[row.id] = { updatedAt: row.updated_at, deletedAt: row.deleted_at ?? null, kind: "favorite" };
+    revisions[revisionKey(row.id, "favorite")] = { updatedAt: row.updated_at, deletedAt: row.deleted_at ?? null, kind: "favorite" };
   }
   for (const id of favPart.deletedIds) await favorites.delete(id);
   for (const entry of liveFoodEntriesFromSync(favPart.live)) await favorites.put(entry);
@@ -184,7 +186,10 @@ export async function applySyncDocument(doc) {
     revisions[row.id] = { updatedAt: row.updated_at, deletedAt: row.deleted_at ?? null, kind: "recipe" };
   }
   for (const id of rPart.deletedIds) await recipes.delete(id);
-  for (const entry of liveRecipesFromSync(rPart.live)) await recipes.put(entry);
+  const localRecipes = new Map((await recipes.all()).map((r) => [r.id, r]));
+  for (const entry of liveRecipesFromSync(rPart.live)) {
+    await recipes.put(reattachRecipeFields(entry, localRecipes.get(entry.id)));
+  }
 
   const gjPart = partitionLiveAndDeleted(doc.goal_journal ?? []);
   for (const row of doc.goal_journal ?? []) {
