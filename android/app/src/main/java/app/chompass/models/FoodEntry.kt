@@ -193,7 +193,6 @@ data class FoodEntry(
         microsCompositionSignature = microsCompositionSignature,
         gapAnsweredFields = gapAnsweredFields,
         gapAnsweredConstituentNames = gapAnsweredConstituentNames,
-        planned = planned,
         variantOf = variantOf,
         photoOutdated = photoOutdated,
     )

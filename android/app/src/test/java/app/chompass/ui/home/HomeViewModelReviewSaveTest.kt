@@ -1,5 +1,7 @@
 package app.chompass.ui.home
 
+import app.chompass.data.testAppContainer
+
 import android.content.Context
 import android.os.Looper
 import androidx.lifecycle.viewModelScope
@@ -67,7 +69,7 @@ class HomeViewModelReviewSaveTest {
             "attachBaseContext",
             ReflectionHelpers.ClassParameter.from(Context::class.java, RuntimeEnvironment.getApplication()),
         )
-        container = AppContainer(app)
+        container = testAppContainer(app)
         runBlocking { container.prefs.fastingSession.first() }
         vm = HomeViewModel(container)
     }

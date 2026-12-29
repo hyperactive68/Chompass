@@ -1,5 +1,7 @@
 package app.chompass.ui.home
 
+import app.chompass.data.testAppContainer
+
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -54,7 +56,7 @@ class ChangeMealSheetTest {
             "attachBaseContext",
             ReflectionHelpers.ClassParameter.from(Context::class.java, RuntimeEnvironment.getApplication()),
         )
-        return AppContainer(app)
+        return testAppContainer(app)
     }
 
     private val berries = meal("Porridge with berries", row("Oats", 200), row("Berries", 40))

@@ -1,5 +1,7 @@
 package app.chompass.ui.home
 
+import app.chompass.data.testAppContainer
+
 import android.content.Context
 import android.os.Looper
 import androidx.lifecycle.viewModelScope
@@ -67,7 +69,7 @@ class LogFoodSelectionTest {
             "attachBaseContext",
             ReflectionHelpers.ClassParameter.from(Context::class.java, RuntimeEnvironment.getApplication()),
         )
-        val container = AppContainer(app)
+        val container = testAppContainer(app)
         val porridge = food("Porridge", 240)
         val banana = food("Banana", 90)
         offMain {

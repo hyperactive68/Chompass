@@ -1,5 +1,7 @@
 package app.chompass.ui.home
 
+import app.chompass.data.testAppContainer
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -70,7 +72,7 @@ class AnalysisRunnerTest {
             "attachBaseContext",
             ReflectionHelpers.ClassParameter.from(Context::class.java, RuntimeEnvironment.getApplication()),
         )
-        container = AppContainer(app)
+        container = testAppContainer(app)
         runner = newRunner()
     }
 
