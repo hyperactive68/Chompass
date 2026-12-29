@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.chompass.AppContainer
 import app.chompass.ChompassApp
 import app.chompass.data.FreshDataStoreRule
+import app.chompass.data.KeyStore
 import java.time.LocalDate
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -39,7 +40,9 @@ class HomeViewModelStartTest {
             "attachBaseContext",
             ReflectionHelpers.ClassParameter.from(Context::class.java, RuntimeEnvironment.getApplication()),
         )
-        val container = AppContainer(app)
+        val container = AppContainer(app) { context ->
+            KeyStore(context, context.getSharedPreferences("home-start-test-keys", Context.MODE_PRIVATE))
+        }
         // Home opens with the settings already loaded, so init gets them without waiting.
         runBlocking { container.prefs.fastingSession.first() }
         // A coroutine failure kills the app through this handler; a test would ignore it.

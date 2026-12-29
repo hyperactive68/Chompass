@@ -25,7 +25,8 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          # LiteRT-LM 0.21.0 ships Java 25 class files.
+          java-version: "25"
 
       - name: Verify OpenAI endpoints
         shell: bash

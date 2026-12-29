@@ -252,7 +252,10 @@ class ChompassApp : Application() {
     }
 }
 
-class AppContainer(app: ChompassApp) {
+class AppContainer(
+    app: ChompassApp,
+    private val keyStoreFactory: (android.content.Context) -> KeyStore = { KeyStore(it) },
+) {
     val appContext = app.applicationContext
     /** For work that must finish after its screen is gone. */
     val applicationScope: CoroutineScope = app.applicationScope
@@ -263,7 +266,7 @@ class AppContainer(app: ChompassApp) {
         // is thread placement (overlapping the splash), not deferral to
         // first use. The four ctor consumers take keyStoreProvider so
         // nothing else forces it on the main thread during startup.
-        PerfLog.measure("coldStart", "keyStoreInit") { KeyStore(app) }
+        PerfLog.measure("coldStart", "keyStoreInit") { keyStoreFactory(app) }
     }
     val imageStore = FoodImageStore(app)
     /** Analysis queue + prompt history (Codeberg #53): run failed/staged prompts later. */
